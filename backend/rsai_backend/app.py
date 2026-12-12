@@ -119,6 +119,9 @@ async def private_site(request: Request, call_next):
     response = await call_next(request)
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
+    # Always revalidate the page and its scripts: Safari otherwise keeps an old version for hours.
+    if path == "/" or path.endswith((".js", ".html", ".css")):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
