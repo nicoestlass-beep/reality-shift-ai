@@ -74,3 +74,35 @@ def test_upstream_error_not_echoed(monkeypatch):
     monkeypatch.setattr(app_module.httpx, "AsyncClient", FakeClient)
     r = client.post("/v1/realtime/token", json={"model": "lucy-latest"}, headers=H)
     assert r.status_code == 502 and "foo@bar" not in r.text
+
+
+def test_web_is_private(monkeypatch):
+    monkeypatch.setenv("RSAI_SECURE_COOKIE", "0")
+    c = TestClient(app_module.app)
+    r = c.get("/")
+    assert r.status_code == 200 and "Accès privé" in r.text and "app.js" not in r.text
+    assert c.get("/static/app.js").status_code == 404
+    assert c.post("/v1/plan", json={"text": "annule"}).status_code == 401
+    assert c.post("/login", data={"code": "wrong"}).status_code == 401
+    r = c.post("/login", data={"code": "secret-code"}, follow_redirects=False)
+    assert r.status_code == 303 and "rsai_session" in r.headers["set-cookie"]
+    assert "HttpOnly" in r.headers["set-cookie"] and "samesite=strict" in r.headers["set-cookie"].lower()
+    assert "app.js" in c.get("/").text
+    assert c.get("/static/app.js").status_code == 200
+    assert c.post("/v1/plan", json={"text": "cheveux roux"}).json()["state"]["hair"]["color"] == "auburn red"
+
+
+def test_session_cookie_signed_and_expiring(monkeypatch):
+    good = app_module.make_session_cookie("secret-code")
+    assert app_module.session_valid(good)
+    exp, sig = good.split(".")
+    assert not app_module.session_valid(f"{exp}.{'0' * len(sig)}")
+    assert not app_module.session_valid(app_module.make_session_cookie("secret-code", now=0))
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "rotated")
+    assert not app_module.session_valid(good)
+
+
+def test_login_brute_force_limited(monkeypatch):
+    c = TestClient(app_module.app)
+    codes = [c.post("/login", data={"code": f"x{i}"}).status_code for i in range(6)]
+    assert codes[-1] == 429

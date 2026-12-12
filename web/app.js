@@ -6,8 +6,6 @@ import { createDecartClient, models } from "https://esm.sh/@decartai/sdk@0.3.0";
 
 const $ = (id) => document.getElementById(id);
 const store = {
-  get code() { return localStorage.getItem("rsai.code") || ""; },
-  set code(v) { localStorage.setItem("rsai.code", v); },
   load() { try { return JSON.parse(localStorage.getItem("rsai.session")) || null; } catch { return null; } },
   save(s) { localStorage.setItem("rsai.session", JSON.stringify(s)); },
 };
@@ -22,10 +20,11 @@ function say(text) { $("reply").textContent = text; }
 async function api(path, body) {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-RSAI-Access": store.code },
+    // Same-origin: the private session cookie authenticates the page (no code stored in the browser).
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (res.status === 401) throw new Error("Code d'accès refusé : ouvrez ⚙︎ Paramètres.");
+  if (res.status === 401) { location.reload(); throw new Error("Session expirée, reconnectez-vous."); }
   if (res.status === 429) throw new Error("Trop de tentatives, réessayez dans une minute.");
   if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
   return res.json();
@@ -70,7 +69,6 @@ async function stopAll() {
 }
 
 async function startStudio() {
-  if (!store.code) { $("settings").showModal(); return; }
   say("Connexion au Studio IA…");
   const model = models.realtime("lucy-2.5");
   const client = createDecartClient({
@@ -155,7 +153,6 @@ $("studioBtn").addEventListener("click", guard(() => (realtime ? stopStudio() : 
 $("undoBtn").addEventListener("click", guard(() => send("annule")));
 $("resetBtn").addEventListener("click", guard(() => send("reviens à mon apparence initiale")));
 $("shotBtn").addEventListener("click", guard(capture));
-$("settingsBtn").addEventListener("click", () => { $("accessCode").value = store.code; $("settings").showModal(); });
-$("settings").addEventListener("close", () => { if ($("accessCode").value) store.code = $("accessCode").value; });
+$("settingsBtn").addEventListener("click", () => $("settings").showModal());
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
 refreshBadges();

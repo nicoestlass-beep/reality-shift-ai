@@ -37,14 +37,10 @@
   </main>
 
   <dialog id="settings">
-    <form method="dialog">
-      <h2>Paramètres</h2>
-      <label>Code d'accès du serveur
-        <input id="accessCode" type="password" autocomplete="current-password">
-      </label>
-      <p class="note">La vidéo n'est envoyée au fournisseur (Decart) que pendant une session Studio IA, chiffrée. Aucune clé secrète n'est présente dans cette page : le serveur délivre un jeton de 2 minutes.</p>
-      <button value="ok">Enregistrer</button>
-    </form>
+    <h2>Paramètres</h2>
+    <p class="note">Page privée : protégée par votre code d'accès (session de 30 jours sur cet appareil). La vidéo n'est envoyée au fournisseur (Decart) que pendant une session Studio IA, chiffrée. Aucune clé secrète n'est présente dans cette page.</p>
+    <form method="post" action="/logout"><button type="submit">Se déconnecter</button></form>
+    <form method="dialog"><button value="ok">Fermer</button></form>
   </dialog>
   <canvas id="canvas" hidden></canvas>
   <script type="module" src="/static/app.js"></script>

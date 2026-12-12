@@ -19,6 +19,7 @@ Environment variables:
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import os
 import time
@@ -27,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import Cookie, Depends, FastAPI, Form, Header, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -48,24 +49,112 @@ def _cfg(name: str, default: str | None = None) -> str | None:
     return os.environ.get(name, default)
 
 
-def require_access(x_rsai_access: str | None = Header(default=None)) -> None:
+SESSION_COOKIE = "rsai_session"
+SESSION_DAYS = 30
+
+
+def _session_sig(exp: int, code: str) -> str:
+    return hmac.new(code.encode(), f"rsai-session:{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def make_session_cookie(code: str, now: float | None = None) -> str:
+    exp = int((time.time() if now is None else now) + SESSION_DAYS * 86400)
+    return f"{exp}.{_session_sig(exp, code)}"
+
+
+def session_valid(value: str | None) -> bool:
+    """Signed with the access code: changing RSAI_ACCESS_CODE logs every device out."""
+    code = _cfg("RSAI_ACCESS_CODE")
+    if not code or not value or "." not in value:
+        return False
+    exp_s, sig = value.split(".", 1)
+    if not exp_s.isdigit() or int(exp_s) < time.time():
+        return False
+    return hmac.compare_digest(sig, _session_sig(int(exp_s), code))
+
+
+def require_access(x_rsai_access: str | None = Header(default=None),
+                   rsai_session: str | None = Cookie(default=None)) -> None:
+    """Accepts the access code header (iOS app) or the signed session cookie (web page)."""
     expected = _cfg("RSAI_ACCESS_CODE")
     if not expected:
         raise HTTPException(503, "Server not configured: set RSAI_ACCESS_CODE")
+    if session_valid(rsai_session):
+        return
     if not x_rsai_access or not hmac.compare_digest(x_rsai_access.encode(), expected.encode()):
         raise HTTPException(401, "Invalid access code")
 
 
-def rate_limit(request: Request) -> None:
-    limit = int(_cfg("RSAI_RATE_PER_MIN", "6"))
-    key = request.client.host if request.client else "unknown"
+def _too_many(key: str, limit: int) -> bool:
     now = time.monotonic()
     q = _hits[key]
     while q and now - q[0] > 60:
         q.popleft()
     if len(q) >= limit:
-        raise HTTPException(429, "Too many token requests, retry in a minute")
+        return True
     q.append(now)
+    return False
+
+
+def rate_limit(request: Request) -> None:
+    host = request.client.host if request.client else "unknown"
+    if _too_many(f"token:{host}", int(_cfg("RSAI_RATE_PER_MIN", "6"))):
+        raise HTTPException(429, "Too many token requests, retry in a minute")
+
+
+@app.middleware("http")
+async def private_site(request: Request, call_next):
+    """The whole web client is private: without a valid session only the login page and /health
+    are reachable. API routes do their own check (they also accept the iOS app header)."""
+    path = request.url.path
+    public = path in ("/login", "/health", "/static/styles.css") or path.startswith("/v1/")
+    if not public and not session_valid(request.cookies.get(SESSION_COOKIE)):
+        if request.method == "GET" and path == "/":
+            return HTMLResponse(LOGIN_PAGE.format(error=""), headers=SECURITY_HEADERS)
+        return Response(status_code=404)
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "X-Robots-Tag": "noindex, nofollow",
+    "Strict-Transport-Security": "max-age=31536000",
+}
+
+LOGIN_PAGE = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Reality Shift</title><link rel="stylesheet" href="/static/styles.css"></head>
+<body><main class="login"><h1>Reality Shift</h1><p>Accès privé.</p>
+<form method="post" action="/login"><label>Code d'accès
+<input name="code" type="password" autocomplete="current-password" required autofocus></label>
+<p class="err">{error}</p><button type="submit">Entrer</button></form></main></body></html>"""
+
+
+@app.post("/login")
+def login(request: Request, code: str = Form(...)) -> Response:
+    host = request.client.host if request.client else "unknown"
+    if _too_many(f"login:{host}", 5):
+        return HTMLResponse(LOGIN_PAGE.format(error="Trop d'essais. Réessayez dans une minute."), status_code=429)
+    expected = _cfg("RSAI_ACCESS_CODE")
+    if not expected or not hmac.compare_digest(code.encode(), expected.encode()):
+        return HTMLResponse(LOGIN_PAGE.format(error="Code incorrect."), status_code=401)
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(SESSION_COOKIE, make_session_cookie(expected), max_age=SESSION_DAYS * 86400,
+                    httponly=True, secure=request.url.scheme == "https" or _cfg("RSAI_SECURE_COOKIE", "1") == "1",
+                    samesite="strict")
+    return resp
+
+
+@app.post("/logout")
+def logout() -> Response:
+    resp = RedirectResponse("/", status_code=303)
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp
 
 
 class TokenRequest(BaseModel):

@@ -1,0 +1,21 @@
+# Render Blueprint: private HTTPS web app (Studio IA in Safari). See docs/WEB_PRIVATE.md
+services:
+  - type: web
+    name: reality-shift
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DECART_API_KEY        # secret, typed in the Render dashboard (never in git)
+        sync: false
+      - key: RSAI_ACCESS_CODE      # your personal passphrase (only you know it)
+        sync: false
+      - key: RSAI_TOKEN_TTL
+        value: "120"
+      - key: RSAI_MAX_SESSION_S
+        value: "600"
+      - key: RSAI_RATE_PER_MIN
+        value: "6"
