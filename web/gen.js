@@ -13,8 +13,9 @@ let SEND_W = 480, SEND_H = 848;              // portrait; JoyAI snaps to its 840
 let FPS = 24;
 const MAX_IN_FLIGHT = 12;                     // frames sent but not yet returned: beyond, skip (no lag build-up)
 // With a latest-frame engine, more than 2 frames in flight only piles up in the 5G/tunnel buffers and
-// turns into seconds of delay (measured on iPhone: 2-6 s). 2 = one being drawn + one waiting.
-const LATEST_WINDOW = 2;
+// turns into seconds of delay (measured on iPhone: 2-6 s); too few caps the rate at window/RTT (2 frames
+// at 450 ms = 4 i/s). So the window adapts: grows while the delay stays low, shrinks as soon as it climbs.
+const WINDOW_MIN = 2, WINDOW_MAX = 5, DELAY_LOW_MS = 450, DELAY_HIGH_MS = 750;
 
 export class GenerativeCamera {
   constructor(video, out, api) {
@@ -26,6 +27,7 @@ export class GenerativeCamera {
     this.prompt = "";
     this.regions = ["all"];
     this.lastSrc = 0;                          // seq of the newest frame the engine sent back
+    this.window = 3;                           // frames allowed in flight (adaptive)
     this.granted = false;
     this.seq = 0;
     this.recv = 0;
@@ -126,7 +128,11 @@ export class GenerativeCamera {
       const now = performance.now();
       if (this.lastOut) this.outFps = this.outFps * 0.9 + (1000 / Math.max(1, now - this.lastOut)) * 0.1;
       this.lastOut = now;
-      if (meta?.t_capture_ms) this.latencyMs = Date.now() - meta.t_capture_ms;   // same clock: real end-to-end delay
+      if (meta?.t_capture_ms) {
+        this.latencyMs = Date.now() - meta.t_capture_ms;   // same clock: real end-to-end delay
+        if (this.latencyMs > DELAY_HIGH_MS) this.window = Math.max(WINDOW_MIN, this.window - 1);
+        else if (this.latencyMs < DELAY_LOW_MS) this.window = Math.min(WINDOW_MAX, this.window + 0.25);
+      }
       if (this.status !== "live") this.setStatus("live");
       this.onFrame();
     }).catch(() => {});
@@ -137,7 +143,7 @@ export class GenerativeCamera {
     if (!ws || ws.readyState !== WebSocket.OPEN || !this.granted || this.encoding || v.readyState < 2) return;
     // Never queue on the phone: skip a frame if the network has not sent the previous ones yet.
     if (ws.bufferedAmount > (this.latestWins ? 60_000 : 600_000)) return;
-    if (this.latestWins && this.seq - this.lastSrc >= LATEST_WINDOW) return;
+    if (this.latestWins && this.seq - this.lastSrc >= Math.floor(this.window)) return;
     if (!this.latestWins && this.seq - this.recv > MAX_IN_FLIGHT) return;
     // Center-crop ("cover") the camera into the portrait send size.
     const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(SEND_W / vw, SEND_H / vh);
