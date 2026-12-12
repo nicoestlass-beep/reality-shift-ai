@@ -63,7 +63,13 @@ function refreshBadges() {
   $("aibadge").hidden = !gen;
   $("cloud").hidden = !(engine && engine.status !== "off");
   let mode = camStream ? "Aperçu caméra" : "Caméra éteinte";
-  if (gen) mode = `IA générative · ${engine.latencyMs ?? "…"} ms · ${Math.round(engine.outFps)} i/s`;
+  if (gen) {
+    mode = `IA générative · ${engine.latencyMs ?? "…"} ms · ${Math.round(engine.outFps)} i/s`;
+    if (engine.stage === "preview") {
+      const left = engine.stageEta ? Math.max(0, Math.round(engine.stageEta - (Date.now() - engine.stageSince) / 1000)) : null;
+      mode = `Rendu HD en cours${left ? ` · ~${left} s` : "…"} · aperçu`;
+    } else if (engine.stage === "avatar") mode = `IA HD animée · ${engine.latencyMs ?? "…"} ms · ${Math.round(engine.outFps)} i/s`;
+  }
   else if (engine?.status === "connecting" || engine?.status === "queued") mode = "Connexion au moteur IA…";
   else if (showingEffects()) mode = `Filtre couleur (pas d'IA) · ${Math.round(effects.ms)} ms`;
   $("mode").textContent = mode;

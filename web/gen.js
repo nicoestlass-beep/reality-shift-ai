@@ -42,7 +42,9 @@ export class GenerativeCamera {
     this.pinger = null;
     this.encoding = false;
     this.lastOut = 0;
-    this.latestWins = false;                    // engine drops stale frames itself: stream freely
+    this.latestWins = false;
+    this.stage = null;                          // "preview" while the HD portrait renders, then "avatar"
+    this.stageEta = null; this.stageSince = 0;                    // engine drops stale frames itself: stream freely
   }
 
   get active() { return this.status === "live"; }
@@ -98,6 +100,11 @@ export class GenerativeCamera {
           FPS = Math.min(30, msg.max_fps || FPS);
           this.latestWins = !!msg.latest_frame_wins;
           this.grab.width = SEND_W; this.grab.height = SEND_H;
+          break;
+        case "engine_stage":
+          this.stage = msg.stage; this.stageEta = msg.eta_s ?? null;
+          if (msg.stage === "preview") this.stageSince = Date.now();
+          this.onStatus(this.status, msg.stage === "avatar" ? "Rendu HD prêt." : "");
           break;
         case "engine_warming": this.setStatus("queued", "Démarrage du moteur IA sur le GPU (quelques minutes au premier lancement)…"); break;
         case "engine_error": this.setStatus("error", "Le moteur IA n'a pas démarré sur le GPU."); break;
