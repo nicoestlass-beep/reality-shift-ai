@@ -38,12 +38,13 @@ final class MultiClassSegmenter: @unchecked Sendable {
             loadError = "Modèle selfie_multiclass_256x256.tflite absent (lancez scripts/download_models.sh)."
             return
         }
-        let options = ImageSegmenterOptions()
-        options.baseOptions.modelAssetPath = path
-        options.baseOptions.delegate = .GPU
-        options.runningMode = .video
-        options.shouldOutputCategoryMask = true
-        options.shouldOutputConfidenceMasks = false
+        // MediaPipe Tasks 1.4 Swift API: value-type options built by initializer.
+        let options = ImageSegmenterOptions(
+            baseOptions: BaseOptions(modelAssetPath: path, delegate: .gpu),
+            runningMode: .video,
+            outputConfidenceMasks: false,
+            outputCategoryMask: true
+        )
         do {
             segmenter = try ImageSegmenter(options: options)
             isAvailable = true
@@ -63,7 +64,8 @@ final class MultiClassSegmenter: @unchecked Sendable {
               let result = try? segmenter.segment(videoFrame: image, timestampInMilliseconds: timestampMs),
               let mask = result.categoryMask else { return nil }
         let w = mask.width, h = mask.height
-        let data = mask.uint8Data
+        let data = mask.uint8Elements
+        guard data.count >= w * h else { return nil }
         func cls(_ c: UInt8) -> CIImage? {
             emas[c]?.update(bytes: data, width: w, height: h, bytesPerRow: w) { $0 == c ? 255 : 0 }
         }
