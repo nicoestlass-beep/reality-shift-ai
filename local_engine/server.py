@@ -125,8 +125,12 @@ def serve(host: str, port: int) -> None:
                     if item is None:
                         continue
                     jpeg, m, sid = item
-                    img = Image.open(io.BytesIO(jpeg))
-                    res = await asyncio.to_thread(eng.edit, img)
+                    try:
+                        img = Image.open(io.BytesIO(jpeg))
+                        res = await asyncio.to_thread(eng.edit, img)
+                    except Exception as e:  # one bad frame must not stop the stream
+                        print("frame ignorée:", e, flush=True)
+                        continue
                     buf = io.BytesIO(); res.save(buf, "JPEG", quality=85)
                     if sid == state["session"]:
                         await sock.send_text(json.dumps({"type": "output_frame", "session_id": sid, "index": 0, "count": 1,
