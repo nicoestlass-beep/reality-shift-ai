@@ -69,6 +69,7 @@ function refreshBadges() {
   $("studioBtn").textContent = aiOn ? "Moteur IA : activé" : "Moteur IA : désactivé";
   $("studioBtn").disabled = !genAvailable;
   $("shotBtn").disabled = !camStream;
+  $("pairBtn").hidden = genAvailable;
   $("gen").hidden = !gen;
   $("fx").hidden = !showingEffects();
   $("local").style.visibility = gen || showingEffects() ? "hidden" : "visible";
@@ -196,6 +197,10 @@ $("studioBtn").addEventListener("click", guard(async () => { aiOn = !aiOn; await
 $("undoBtn").addEventListener("click", guard(() => send("annule")));
 $("resetBtn").addEventListener("click", guard(() => send("reviens à mon apparence initiale")));
 $("shotBtn").addEventListener("click", guard(capture));
+$("pairBtn").addEventListener("click", guard(async () => {
+  const { code } = await api("/v1/gen/pair-code", {});
+  say(`Code d'association de votre PC : ${code.slice(0, 4)}-${code.slice(4)}\nValable 10 minutes, une seule fois. Donnez-le à Claude (ou lancez le moteur du PC avec ce code).`);
+}));
 $("settingsBtn").addEventListener("click", () => $("settings").showModal());
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
 fetch("/health").then((r) => r.json()).then((h) => { genAvailable = !!h.generativeConfigured; refreshBadges(); }).catch(() => {});

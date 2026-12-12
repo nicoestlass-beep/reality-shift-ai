@@ -201,3 +201,18 @@ def test_pc_pairs_with_access_code(monkeypatch):
     sig = hmac.new(secret.encode(), f"rsai-register:{url}:{exp}".encode(), hashlib.sha256).hexdigest()
     c = TestClient(appmod.app)
     assert c.post("/v1/gen/register", json={"url": url, "exp": exp, "sig": sig}).status_code == 200
+
+
+def test_pairing_code_flow(monkeypatch):
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "c0de")
+    monkeypatch.delenv("RSAI_GPU_SECRET", raising=False)
+    appmod._hits.clear()
+    c = TestClient(appmod.app)
+    assert c.post("/v1/gen/pair-code").status_code == 401
+    code = c.post("/v1/gen/pair-code", headers={"X-RSAI-Access": "c0de"}).json()["code"]
+    assert c.post("/v1/gen/pair", json={"code": "WRONG123"}).status_code == 401
+    r = c.post("/v1/gen/pair", json={"code": code.lower()[:4] + "-" + code.lower()[4:]})
+    assert r.status_code == 200 and r.json()["secret"] == appmod._gpu_secret()
+    assert c.post("/v1/gen/pair", json={"code": code}).status_code == 401   # single use

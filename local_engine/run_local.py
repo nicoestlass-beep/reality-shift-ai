@@ -8,6 +8,7 @@
 Config: a `.env` file next to this script with RSAI_SITE=https://reality-shift.onrender.com.
 Pairing: on first launch it asks for the page's access code (typed in this window, never sent
 anywhere) and stores only a derived key (RSAI_GPU_SECRET) in .env. The site derives the same key.
+Or pair from the page: tap "Associer mon PC" on the iPhone, then run `run_local.py --pair CODE`.
 Stop with Ctrl+C (the page then shows the engine as offline within 10 min, at once on next connect).
 """
 from __future__ import annotations
@@ -60,6 +61,21 @@ def pair() -> str:
     return secret
 
 
+def pair_with_code(site: str, code: str) -> str:
+    """Trades the one-time code shown by the page ("Associer mon PC") for the engine key."""
+    req = urllib.request.Request(f"{site.rstrip('/')}/v1/gen/pair", method="POST",
+                                 data=json.dumps({"code": code}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        secret = json.loads(r.read())["secret"]
+    env = HERE / ".env"
+    lines = [l for l in (env.read_text(encoding="utf-8").splitlines() if env.exists() else [])
+             if not l.startswith("RSAI_GPU_SECRET=")]
+    env.write_text("\n".join(lines + [f"RSAI_GPU_SECRET={secret}"]) + "\n", encoding="utf-8")
+    os.environ["RSAI_GPU_SECRET"] = secret
+    return secret
+
+
 def register(site: str, secret: str, url: str) -> None:
     exp = int(time.time()) + 300
     sig = hmac.new(secret.encode(), f"rsai-register:{url}:{exp}".encode(), hashlib.sha256).hexdigest()
@@ -75,7 +91,16 @@ def main() -> None:
     site = os.environ.get("RSAI_SITE")
     if not site:
         sys.exit("Fichier .env manquant : RSAI_SITE=https://<votre-page>.onrender.com")
-    secret = os.environ.get("RSAI_GPU_SECRET") or pair()
+    code = sys.argv[sys.argv.index("--pair") + 1] if "--pair" in sys.argv else None
+    if code:
+        secret = pair_with_code(site, code)
+        print("PC associé à la page.", flush=True)
+    elif os.environ.get("RSAI_GPU_SECRET"):
+        secret = os.environ["RSAI_GPU_SECRET"]
+    elif sys.stdin and sys.stdin.isatty():
+        secret = pair()
+    else:
+        sys.exit("PC non associé : sur l'iPhone, touchez « Associer mon PC », puis lancez run_local.py --pair CODE")
     cloudflared = shutil.which("cloudflared") or str(HERE / "cloudflared.exe")
     gw_dir = HERE if (HERE / "gateway.py").exists() else HERE.parent / "gpu"
     py = sys.executable

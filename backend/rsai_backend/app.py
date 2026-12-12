@@ -238,6 +238,40 @@ def gen_register(body: RegisterRequest, request: Request) -> dict[str, Any]:
     return {"ok": True}
 
 
+_pairing: dict[str, Any] = {"code": None, "exp": 0.0}
+
+
+@app.post("/v1/gen/pair-code", dependencies=[Depends(require_access)])
+def gen_pair_code() -> dict[str, Any]:
+    """Logged-in owner asks for a one-time code (10 min) to pair their PC engine, from the page."""
+    import secrets as _secrets
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "".join(_secrets.choice(alphabet) for _ in range(8))
+    _pairing.update(code=code, exp=time.time() + 600)
+    return {"code": code, "expiresIn": 600}
+
+
+class PairRequest(BaseModel):
+    code: str = Field(max_length=16)
+
+
+@app.post("/v1/gen/pair")
+def gen_pair(body: PairRequest, request: Request) -> dict[str, Any]:
+    """The PC trades the one-time code for the engine key (single use, HTTPS only in production)."""
+    host = request.client.host if request.client else "unknown"
+    if _too_many(f"pair:{host}", 5):
+        raise HTTPException(429, "Too many requests")
+    code = _pairing["code"]
+    given = body.code.strip().upper().replace("-", "").replace(" ", "")
+    if not code or time.time() > _pairing["exp"] or not hmac.compare_digest(given, code):
+        raise HTTPException(401, "code invalide ou expiré")
+    _pairing.update(code=None, exp=0.0)
+    secret = _gpu_secret()
+    if not secret:
+        raise HTTPException(503, "serveur non configuré")
+    return {"secret": secret}
+
+
 def _gpu_url() -> str | None:
     if _cfg("RSAI_GPU_URL"):
         return _cfg("RSAI_GPU_URL")
