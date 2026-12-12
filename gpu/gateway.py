@@ -47,6 +47,23 @@ async def health() -> JSONResponse:
     return JSONResponse({"ok": True, "engine": up})
 
 
+WARMUP_S = int(os.environ.get("RSAI_ENGINE_WARMUP_S", "900"))
+
+
+async def _connect_engine(ws: WebSocket):
+    """The engine needs minutes to load after a cold start: tell the phone, retry until ready."""
+    deadline = time.monotonic() + WARMUP_S
+    while True:
+        try:
+            return await websockets.connect(UPSTREAM, max_size=16 * 1024 * 1024, open_timeout=10)
+        except OSError:
+            if time.monotonic() > deadline:
+                await ws.send_text('{"type": "engine_error", "message": "engine did not start"}')
+                return None
+            await ws.send_text('{"type": "engine_warming"}')
+            await asyncio.sleep(3)
+
+
 @app.websocket("/ws")
 async def relay(ws: WebSocket) -> None:
     if not token_valid(ws.query_params.get("t"), os.environ.get("RSAI_GPU_SECRET")):
@@ -54,7 +71,10 @@ async def relay(ws: WebSocket) -> None:
         return
     await ws.accept()
     try:
-        async with websockets.connect(UPSTREAM, max_size=16 * 1024 * 1024, open_timeout=10) as up:
+        up = await _connect_engine(ws)
+        if up is None:
+            return
+        async with up:
             async def client_to_engine() -> None:
                 while True:
                     msg = await ws.receive()

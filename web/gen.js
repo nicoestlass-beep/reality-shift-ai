@@ -86,6 +86,8 @@ export class GenerativeCamera {
       const msg = JSON.parse(ev.data);
       if (msg.session_id && this.sessionId && msg.session_id !== this.sessionId && msg.type !== "session_granted") return;
       switch (msg.type) {
+        case "engine_warming": this.setStatus("queued", "Démarrage du moteur IA sur le GPU (quelques minutes au premier lancement)…"); break;
+        case "engine_error": this.setStatus("error", "Le moteur IA n'a pas démarré sur le GPU."); break;
         case "queue_position": this.setStatus("queued", `File d'attente : ${msg.ahead ?? msg.position}`); break;
         case "session_granted": this.granted = true; this.start(); this.setStatus("connecting", "Moteur prêt, premières images…"); break;
         case "output_frame": this.pendingMeta = msg; break;
