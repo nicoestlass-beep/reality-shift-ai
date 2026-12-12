@@ -52,11 +52,11 @@ function isInitial(state) {
 const showingEffects = () => !!(camStream && !realtime && effects?.active);
 
 function refreshBadges() {
-  $("aibadge").hidden = isInitial(session.state);
+  $("aibadge").hidden = !realtime || isInitial(session.state);
   $("cloud").hidden = !realtime;
   let mode = camStream ? "Aperçu caméra" : "Caméra éteinte";
   if (realtime) mode = "Studio IA";
-  else if (showingEffects()) mode = `Local · ${Math.round(effects.ms)} ms`;
+  else if (showingEffects()) mode = `Filtre couleur (pas d'IA) · ${Math.round(effects.ms)} ms`;
   else if (camStream && !effects && !effectsError) mode = "Chargement des effets…";
   $("mode").textContent = mode;
   $("studioBtn").textContent = realtime ? "Arrêter le Studio IA" : "Démarrer le Studio IA";
@@ -172,7 +172,8 @@ async function capture() {
   g.drawImage(v, 0, 0);
   if (isInitial(session.state) && !realtime) return saveOrShare(c, "Reality Shift");
   // Visible AI notice burned into the image.
-  const fs = Math.max(14, c.width * 0.032), pad = fs * 0.6, text = "Modifié par IA · Reality Shift";
+  const fs = Math.max(14, c.width * 0.032), pad = fs * 0.6;
+  const text = realtime ? "Modifié par IA · Reality Shift" : "Image retouchée (filtre) · Reality Shift";
   g.font = `600 ${fs}px -apple-system, system-ui, sans-serif`;
   const w = g.measureText(text).width + pad * 2, h = fs + pad;
   g.fillStyle = "rgba(0,0,0,.55)";
