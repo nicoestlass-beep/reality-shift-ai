@@ -9,8 +9,8 @@
 // A new "start" on the same socket restarts the stream with a new instruction (no reconnection).
 // The socket goes through gpu/gateway.py, opened with a 60 s token minted by our backend.
 
-const SEND_W = 480, SEND_H = 848;            // portrait; the server snaps to its 840x480 grid
-const FPS = 24;
+let SEND_W = 480, SEND_H = 848;              // portrait; JoyAI snaps to its 840x480 grid (engine_info may override)
+let FPS = 24;
 const MAX_IN_FLIGHT = 12;                     // frames sent but not yet returned: beyond, skip (no lag build-up)
 
 export class GenerativeCamera {
@@ -37,6 +37,7 @@ export class GenerativeCamera {
     this.pinger = null;
     this.encoding = false;
     this.lastOut = 0;
+    this.latestWins = false;                    // engine drops stale frames itself: stream freely
   }
 
   get active() { return this.status === "live"; }
@@ -73,7 +74,8 @@ export class GenerativeCamera {
       width: SEND_W, height: SEND_H, fps: FPS, use_pe: false,
       input_codec: "mjpeg", output_codec: "mjpeg", output_quality: 82,
     }));
-    if (!this.timer) this.timer = setInterval(() => this.pushFrame(), 1000 / FPS);
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.pushFrame(), 1000 / FPS);
   }
 
   restart(prompt) {
@@ -86,6 +88,12 @@ export class GenerativeCamera {
       const msg = JSON.parse(ev.data);
       if (msg.session_id && this.sessionId && msg.session_id !== this.sessionId && msg.type !== "session_granted") return;
       switch (msg.type) {
+        case "engine_info":
+          SEND_W = msg.width || SEND_W; SEND_H = msg.height || SEND_H;
+          FPS = Math.min(30, msg.max_fps || FPS);
+          this.latestWins = !!msg.latest_frame_wins;
+          this.grab.width = SEND_W; this.grab.height = SEND_H;
+          break;
         case "engine_warming": this.setStatus("queued", "Démarrage du moteur IA sur le GPU (quelques minutes au premier lancement)…"); break;
         case "engine_error": this.setStatus("error", "Le moteur IA n'a pas démarré sur le GPU."); break;
         case "queue_position": this.setStatus("queued", `File d'attente : ${msg.ahead ?? msg.position}`); break;
@@ -115,7 +123,9 @@ export class GenerativeCamera {
   pushFrame() {
     const v = this.video, ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN || !this.granted || this.encoding || v.readyState < 2) return;
-    if (this.seq - this.recv > MAX_IN_FLIGHT || ws.bufferedAmount > 600_000) return;   // drop instead of lagging
+    // Never queue on the phone: skip a frame if the network has not sent the previous ones yet.
+    if (ws.bufferedAmount > (this.latestWins ? 150_000 : 600_000)) return;
+    if (!this.latestWins && this.seq - this.recv > MAX_IN_FLIGHT) return;
     // Center-crop ("cover") the camera into the portrait send size.
     const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(SEND_W / vw, SEND_H / vh);
     const dw = vw * s, dh = vh * s;
@@ -128,7 +138,7 @@ export class GenerativeCamera {
       this.seq++;
       this.send({ type: "frame_meta", seq: this.seq, t_capture_ms: t });
       ws.send(blob);
-    }, "image/jpeg", 0.7);
+    }, "image/jpeg", this.latestWins ? 0.6 : 0.7);
   }
 
   cleanup() {

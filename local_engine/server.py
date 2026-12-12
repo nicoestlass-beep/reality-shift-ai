@@ -28,8 +28,11 @@ MODEL = os.environ.get("RSAI_LOCAL_MODEL", "stabilityai/sd-turbo")
 TAESD = os.environ.get("RSAI_LOCAL_TAESD", "madebyollin/taesd")
 W = int(os.environ.get("RSAI_LOCAL_W", "384"))
 H = int(os.environ.get("RSAI_LOCAL_H", "640"))
-STRENGTH = float(os.environ.get("RSAI_LOCAL_STRENGTH", "0.55"))   # how much is redrawn (0..1)
-STEPS = int(os.environ.get("RSAI_LOCAL_STEPS", "2"))              # steps*strength >= 1
+STRENGTH = float(os.environ.get("RSAI_LOCAL_STRENGTH", "0.45"))   # how much is redrawn (0..1): lower = closer to the camera, less painterly
+STEPS = int(os.environ.get("RSAI_LOCAL_STEPS", "3"))              # steps*strength >= 1 (1 UNet pass)
+MAX_FPS = float(os.environ.get("RSAI_LOCAL_MAX_FPS", "20"))
+# SD-Turbo drifts to an illustration look with instruction-style prompts: anchor it on a photo.
+PROMPT_PREFIX = os.environ.get("RSAI_LOCAL_PREFIX", "RAW photo, realistic, natural skin texture, sharp focus, ")
 
 
 class Engine:
@@ -38,6 +41,7 @@ class Engine:
         self.pipe = AutoPipelineForImage2Image.from_pretrained(MODEL, torch_dtype=torch.float16, variant="fp16")
         self.pipe.vae = AutoencoderTiny.from_pretrained(TAESD, torch_dtype=torch.float16)
         self.pipe.to("cuda")
+        self.pipe.unet.to(memory_format=torch.channels_last)
         self.pipe.set_progress_bar_config(disable=True)
         self.prompt = None
         self.embeds = None
@@ -49,7 +53,7 @@ class Engine:
             return
         self.prompt = prompt
         with torch.inference_mode():
-            self.embeds, _ = self.pipe.encode_prompt(prompt, "cuda", 1, False)
+            self.embeds, _ = self.pipe.encode_prompt(PROMPT_PREFIX + prompt, "cuda", 1, False)
 
     def edit(self, img: Image.Image) -> Image.Image:
         src = cover(img, W, H)
@@ -105,23 +109,33 @@ def serve(host: str, port: int) -> None:
         if lock.locked():
             await sock.send_text(json.dumps({"type": "queue_position", "position": 1, "ahead": 1}))
         async with lock:
+            # Tell the client our input size and that we drop frames ourselves (latest frame wins),
+            # so it streams continuously instead of waiting for each result.
+            await sock.send_text(json.dumps({"type": "engine_info", "width": W, "height": H,
+                                             "max_fps": MAX_FPS, "latest_frame_wins": True}))
             await sock.send_text(json.dumps({"type": "session_granted", "session_id": None}))
-            session, meta, latest = None, None, None
-            busy = False
+            state = {"session": None, "meta": None, "latest": None}
+            wake = asyncio.Event()
 
-            async def process(jpeg: bytes, m: dict, sid: str) -> None:
-                nonlocal busy
-                try:
+            async def worker() -> None:
+                while True:
+                    await wake.wait()
+                    wake.clear()
+                    item, state["latest"] = state["latest"], None
+                    if item is None:
+                        continue
+                    jpeg, m, sid = item
                     img = Image.open(io.BytesIO(jpeg))
                     res = await asyncio.to_thread(eng.edit, img)
                     buf = io.BytesIO(); res.save(buf, "JPEG", quality=85)
-                    if sid == session:
+                    if sid == state["session"]:
                         await sock.send_text(json.dumps({"type": "output_frame", "session_id": sid, "index": 0, "count": 1,
                                                          "source_seq": m.get("seq"), "t_capture_ms": m.get("t_capture_ms")}))
                         await sock.send_bytes(buf.getvalue())
-                finally:
-                    busy = False
+                    if state["latest"] is not None:
+                        wake.set()
 
+            task = asyncio.create_task(worker())
             try:
                 while True:
                     msg = await sock.receive()
@@ -130,23 +144,24 @@ def serve(host: str, port: int) -> None:
                     if msg.get("text"):
                         p = json.loads(msg["text"])
                         if p.get("type") == "start":
-                            session = p.get("session_id")
+                            state["session"] = p.get("session_id")
                             await asyncio.to_thread(eng.set_prompt, p.get("prompt") or "a photo of a person")
-                        elif p.get("session_id") != session:
+                        elif p.get("session_id") != state["session"]:
                             continue
                         elif p.get("type") == "frame_meta":
-                            meta = p
+                            state["meta"] = p
                         elif p.get("type") == "stop":
                             return
                         continue
-                    if msg.get("bytes") is not None and session and meta:
-                        # Latest frame wins: if the GPU is busy, drop (no lag build-up).
-                        if not busy:
-                            busy = True
-                            asyncio.create_task(process(msg["bytes"], meta, session))
-                        meta = None
+                    if msg.get("bytes") is not None and state["session"] and state["meta"]:
+                        # Latest frame wins: an older unprocessed frame is replaced (no queue, no lag).
+                        state["latest"] = (msg["bytes"], state["meta"], state["session"])
+                        state["meta"] = None
+                        wake.set()
             except WebSocketDisconnect:
                 return
+            finally:
+                task.cancel()
 
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
