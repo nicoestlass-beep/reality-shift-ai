@@ -11,8 +11,9 @@ unchanged: session_granted -> start{prompt} -> (frame_meta + JPEG)* -> (output_f
   python server.py                       # engine on 127.0.0.1:8080 (put gateway.py in front)
   python server.py --bench photo.png --prompt "man with blue hair" --out out.png
 """
-from __future__ import annotations
 
+# NB: no `from __future__ import annotations` here: FastAPI must see the real WebSocket type of the
+# nested endpoint, otherwise it treats it as a query parameter and refuses connections (403).
 import argparse
 import asyncio
 import io
