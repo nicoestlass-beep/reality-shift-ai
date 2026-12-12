@@ -1,11 +1,13 @@
 # TODO (ordre de priorité)
 
 ## Bloquant
-- [ ] Obtenir un environnement macOS (CI GitHub ou Mac) et faire le premier build ; corriger les erreurs de compilation.
-- [ ] `swift test` sur RSCore (doit passer les 27 cas partagés comme le Python).
-- [ ] Vérifier les API tierces non compilées : MediaPipe (`ImageSegmenterOptions`, `Mask.uint8Data`, `BaseOptions.delegate`), Decart Swift (`Models.realtime`, `RealtimeModel.lucy2_5`, `RealtimeMediaStream`), LiveKit (`VideoView`, `VideoRenderer`, `VideoFrame.toCVPixelBuffer`).
+- [x] Premier build macOS (CI GitHub macos-26) : compile, tests simulateur verts.
+- [x] `swift test` sur RSCore (8/8, CI Linux).
+- [x] Vérifier les API tierces non compilées (corrigées, compilent) : MediaPipe (`ImageSegmenterOptions`, `Mask.uint8Data`, `BaseOptions.delegate`), Decart Swift (`Models.realtime`, `RealtimeModel.lucy2_5`, `RealtimeMediaStream`), LiveKit (`VideoView`, `VideoRenderer`, `VideoFrame.toCVPixelBuffer`).
 
 ## Mesures sur iPhone (à faire dès le premier build)
+- [ ] Page web : mesurer « Local · N ms » sur iPhone ; si trop lent, garder le masque MediaPipe en texture WebGL.
+- [ ] Installer l'app sur iPhone : compte Apple Developer + signature, ou Mac avec Xcode.
 - [ ] ips et ms par étape pour : rien / lunettes / peau / cheveux / objet tenu / tout combiné.
 - [ ] Coût de `CIAreaAverage` (lecture GPU toutes les 15 images) et du `MaskEMA`.
 - [ ] Qualité du masque d'objet tenu (téléphone, verre, bouteille, canette) ; ajuster rayon et contraste.

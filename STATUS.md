@@ -1,17 +1,17 @@
 # Suivi des fonctionnalités (état réel)
 
-Mis à jour : 12/12/2026 (session 1).
+Mis à jour : 12/12/2026 (session 1, après CI macOS).
 
-**Important** : l'environnement de développement de cette session n'a ni Mac, ni Xcode, ni iPhone, ni toolchain Swift. Le code iOS **n'a jamais été compilé ni exécuté**. Tout ce qui est marqué « non testé sur appareil » doit être validé sur votre iPhone (procédure : `docs/BUILD_AND_DEPLOY.md`). Aucune performance temps réel n'est revendiquée : le HUD de l'app affiche les mesures réelles (ips, ms par étape, état thermique).
+**Important** : pas de Mac ni d'iPhone ici. Depuis le commit d67d403, l'app iOS **compile** sur la CI GitHub (macos-26, Xcode 26.6, sans signature) et ses tests passent sur simulateur (`** TEST SUCCEEDED **`, run 48983356775). RSCore : 8/8 tests Swift verts sur Linux (parité exacte avec Python). Rien n'a encore été **exécuté sur un iPhone** (caméra, rendu, performances). Tout ce qui est marqué « non testé sur appareil » doit être validé sur votre iPhone (procédure : `docs/BUILD_AND_DEPLOY.md`). Aucune performance temps réel n'est revendiquée : le HUD de l'app affiche les mesures réelles (ips, ms par étape, état thermique).
 
-Légende : ✅ testé automatiquement ici · 🟠 écrit, non compilé / non testé sur appareil · 🔴 non implémenté · ☁️ nécessite le Studio IA (cloud)
+Légende : ✅ testé automatiquement (ici ou CI) · 🟠 compile, non testé sur appareil · 🔴 non implémenté · ☁️ nécessite le Studio IA (cloud)
 
 ## Moteur de commandes et session
 | Fonction | État |
 |---|---|
-| Analyseur FR/EN (exemples du cahier des charges, 27 cas) | ✅ Python (43 tests verts) · 🟠 Swift (même algorithme, tests écrits, non exécutés) |
-| Mémoire de session par couches, annuler, retour à l'initial, annuler un retour à l'initial | ✅ Python · 🟠 Swift |
-| Composition du prompt génératif (anglais) | ✅ Python · 🟠 Swift (test d'égalité exacte avec la sortie Python) |
+| Analyseur FR/EN (exemples du cahier des charges, 27 cas) | ✅ Python (50 tests verts) · ✅ Swift (tests CI Linux) |
+| Mémoire de session par couches, annuler, retour à l'initial, annuler un retour à l'initial | ✅ Python · ✅ Swift (CI) |
+| Composition du prompt génératif (anglais) | ✅ Python · ✅ Swift (égalité exacte vérifiée en CI) |
 | Apple Foundation Models (génération guidée) | 🟠 iOS 26+, appareils Apple Intelligence |
 | Persistance de session sur l'appareil, suppression des données | 🟠 |
 
