@@ -635,6 +635,37 @@ def needs_generative(state: dict) -> list[str]:
     return out
 
 
+FACE_ACCESSORIES = {"sunglasses", "glasses", "earrings"}
+HEAD_ACCESSORIES = {"headphones"}
+BODY_ACCESSORIES = {"watch", "bracelet", "ring"}
+
+
+def edit_regions(state: dict) -> list[str]:
+    """Which body parts an edit may redraw. Everything else stays the real camera pixels
+    (so "cheveux rouges" never touches the face). "all" = no restriction (hand objects, body shape)."""
+    r: set[str] = set()
+    h = state["hair"]
+    if h["bald"] or h["length"] or h["texture"] or h["color"]:
+        r.add("hair")
+    if state["gender"] or state["age"]:
+        r |= {"hair", "face"}
+    skin = state["skin"]
+    if skin and (skin["tone"] is not None or skin["shift"]):
+        r |= {"face", "body"}
+    if state["facialHair"] or state["makeup"] or state["face"]:
+        r.add("face")
+    if state["body"] or state["handObject"]:
+        r.add("all")
+    if any(state["clothing"].get(k) for k in ("outfit", "outerwear", "top", "bottom", "shoes")):
+        r.add("clothes")
+    if state["clothing"].get("headwear"):
+        r.add("hair")
+    for a in state["accessories"]:
+        r.add("face" if a in FACE_ACCESSORIES else "hair" if a in HEAD_ACCESSORIES
+              else "body" if a in BODY_ACCESSORIES else "clothes")
+    return ["all"] if ("all" in r or not r) else sorted(r)
+
+
 def compose_prompt(state: dict) -> str:
     parts: list[str] = []
     who = {"feminine": "a woman", "masculine": "a man", "androgynous": "an androgynous person"}.get(state["gender"] or "", "the person")

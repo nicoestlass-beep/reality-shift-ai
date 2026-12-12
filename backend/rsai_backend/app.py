@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .engine import (
-    RuleBasedParser, TransformationSession, apply_command, compose_prompt, initial_state, local_render_plan,
+    RuleBasedParser, TransformationSession, apply_command, compose_prompt, edit_regions, initial_state, local_render_plan,
     needs_generative,
 )
 
@@ -344,6 +344,7 @@ def plan(body: PlanRequest) -> dict[str, Any]:
         "control": control,
         "state": state,
         "prompt": compose_prompt(state),
+        "regions": edit_regions(state),
         "generativeEdits": needs_generative(state),
         "local": local_render_plan(state, _parser.lex),
     }

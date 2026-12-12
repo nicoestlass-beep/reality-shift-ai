@@ -24,6 +24,7 @@ let effects = null;       // LocalEffects (colour filter fallback), loaded on fi
 let effectsError = null;
 let localPlan = null;
 let prompt = "";
+let regions = ["all"];   // body parts the AI may redraw; the rest stays the real camera
 let genAvailable = false; // server has a GPU engine configured
 let aiOn = true;          // user toggle
 let engine = null;        // GenerativeCamera
@@ -98,8 +99,8 @@ async function syncEngine() {
     engine = new GenerativeCamera($("local"), $("gen"), api);
     engine.onStatus = (st, detail) => { if (detail) say(detail); refreshBadges(); };
   }
-  if (engine.status === "off" || engine.status === "error") await engine.connect(prompt);
-  else if (engine.prompt !== prompt) engine.restart(prompt);
+  if (engine.status === "off" || engine.status === "error") await engine.connect(prompt, regions);
+  else if (engine.prompt !== prompt) engine.restart(prompt, regions);
   }
 
 async function startCamera() {
@@ -111,7 +112,7 @@ async function startCamera() {
   $("camBtn").textContent = "Éteindre la caméra";
   if (session.state) {
     const cur = await api("/v1/plan", { text: "", state: session.state });
-    localPlan = cur.local; prompt = cur.prompt;
+    localPlan = cur.local; prompt = cur.prompt; regions = cur.regions || ["all"];
   }
     await syncEngine();
   if (!genAvailable) loadEffects();
@@ -139,6 +140,7 @@ async function send(text) {
   store.save(session);
   const current = await api("/v1/plan", { text: "", state: session.state });
   prompt = current.prompt;
+  regions = current.regions || ["all"];
   localPlan = current.local;
   effects?.setPlan(localPlan);
   await syncEngine();
