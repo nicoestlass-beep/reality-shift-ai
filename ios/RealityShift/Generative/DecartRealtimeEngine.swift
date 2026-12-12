@@ -6,15 +6,13 @@ import SwiftUI
 
 /// Decart realtime video-to-video (Lucy models, WebRTC via LiveKit, ~30 fps 720p server side).
 ///
-/// ⚠️ Written against the Decart Swift SDK docs (docs.platform.decart.ai/sdks/swift-realtime,
-/// SDK ≥ 0.7.4) WITHOUT compiling it here (no Mac in the build environment). Identifiers come from
-/// the official examples; if the SDK renamed something, this file is the only place to adjust.
+/// API checked against the decart-ios sources (DecartRealtimeManager, createLocalCameraStream).
 @MainActor
 final class DecartRealtimeEngine: GenerativeEngine {
     private(set) var state: GenerativeState = .idle { didSet { onStateChange?(state) } }
     var onStateChange: ((GenerativeState) -> Void)?
 
-    private var manager: RealtimeManager?
+    private var manager: DecartRealtimeManager?
     private var localTrack: LocalVideoTrack?
     private let renderView = RemoteVideoHost()
 
@@ -29,14 +27,10 @@ final class DecartRealtimeEngine: GenerativeEngine {
             let manager = try client.createRealtimeManager(options: RealtimeConfiguration(
                 model: model,
                 initialPrompt: DecartPrompt(text: prompt, enrich: true)))
-            // Portrait capture: width/height swapped relative to the model's landscape size.
-            let capture = CameraCaptureOptions(
-                position: useFrontCamera ? .front : .back,
-                dimensions: Dimensions(width: Int32(model.height), height: Int32(model.width)),
-                fps: model.fps)
-            let track = LocalVideoTrack.createCameraTrack(name: "rsai-camera", options: capture,
-                                                          processor: MirroringVideoProcessor(mode: .auto))
-            let remote = try await manager.connect(localStream: RealtimeMediaStream(videoTrack: track, id: .localStream))
+            // SDK helper: LiveKit camera track at the model's size, mirrored for the front camera.
+            let local = client.createLocalCameraStream(model: model, position: useFrontCamera ? .front : .back, mirror: .auto)
+            let track = local.videoTrack as? LocalVideoTrack
+            let remote = try await manager.connect(localStream: local)
             self.manager = manager
             self.localTrack = track
             renderView.attach(remote.videoTrack)
@@ -68,10 +62,7 @@ final class DecartRealtimeEngine: GenerativeEngine {
 
     /// Maps our settings string to the SDK model identifier.
     private static func resolve(_ name: String) -> RealtimeModel {
-        switch name {
-        // Add cases here as the SDK exposes them (e.g. lucy-2.6 / lucy-latest).
-        default: return .lucy2_5
-        }
+        RealtimeModel(rawValue: name) ?? .lucy2_5
     }
 }
 

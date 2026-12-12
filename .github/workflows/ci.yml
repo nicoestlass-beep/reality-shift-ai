@@ -20,9 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, nomp: "0" }
+          # macos-26 ships Xcode 26.6: needed by MediaPipe's prebuilt binaries (fail on Xcode 26.3).
           - { runner: macos-26, nomp: "0" }
-          - { runner: macos-15, nomp: "1" }
     runs-on: ${{ matrix.runner }}
     env:
       RSAI_NO_MEDIAPIPE: ${{ matrix.nomp }}

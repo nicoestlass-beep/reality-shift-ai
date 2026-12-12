@@ -44,6 +44,8 @@ public struct LocalRenderPlan: Equatable, Sendable {
     public var handObject: HandObjectPlan?
     public var requiresGenerative: [String] = []
 
+    public init() {}
+
     public var isEmpty: Bool {
         skin == nil && hairColor == nil && clothesColor == nil && makeup == nil && faceWarps.isEmpty
             && eyewear == nil && handObject == nil
