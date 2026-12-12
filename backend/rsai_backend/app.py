@@ -186,7 +186,18 @@ class TokenResponse(BaseModel):
 def health() -> dict[str, Any]:
     return {"ok": True, "decartConfigured": bool(_cfg("DECART_API_KEY")),
             "accessCodeConfigured": bool(_cfg("RSAI_ACCESS_CODE")),
-            "generativeConfigured": bool(_gpu_url() and _cfg("RSAI_GPU_SECRET"))}
+            "generativeConfigured": bool(_gpu_url() and _gpu_secret())}
+
+
+def _gpu_secret() -> str | None:
+    """RSAI_GPU_SECRET, or derived from the access code so the owner's PC can pair without any
+    extra Render setting (the PC asks for the access code once and keeps only this derived value)."""
+    if _cfg("RSAI_GPU_SECRET"):
+        return _cfg("RSAI_GPU_SECRET")
+    code = _cfg("RSAI_ACCESS_CODE")
+    if not code:
+        return None
+    return hmac.new(_canon(code).encode(), b"rsai-gpu-secret-v1", hashlib.sha256).hexdigest()
 
 
 def make_gpu_token(secret: str, ttl_s: int = 60, now: float | None = None) -> tuple[str, int]:
@@ -212,7 +223,7 @@ def gen_register(body: RegisterRequest, request: Request) -> dict[str, Any]:
 
     Quick tunnels get a new address at every start, so the PC re-registers every couple of minutes.
     """
-    secret = _cfg("RSAI_GPU_SECRET")
+    secret = _gpu_secret()
     host = request.client.host if request.client else "unknown"
     if _too_many(f"register:{host}", 10):
         raise HTTPException(429, "Too many requests")
@@ -238,7 +249,7 @@ def _gpu_url() -> str | None:
 @app.post("/v1/gen/session", dependencies=[Depends(require_access), Depends(rate_limit)])
 def gen_session() -> dict[str, Any]:
     """Where and how the camera connects to OUR generative engine (rented GPU or the owner's PC)."""
-    url, secret = _gpu_url(), _cfg("RSAI_GPU_SECRET")
+    url, secret = _gpu_url(), _gpu_secret()
     if not url or not secret:
         raise HTTPException(503, "Moteur IA hors ligne : allumez le moteur sur votre PC (ou configurez RSAI_GPU_URL).")
     if not url.startswith("wss://") and _cfg("RSAI_ALLOW_INSECURE_GPU") != "1":

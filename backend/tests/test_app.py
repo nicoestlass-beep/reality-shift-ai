@@ -181,3 +181,23 @@ def test_pc_registration(monkeypatch):
     assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).json()["url"] == url
     appmod._registered["at"] = time.time() - 3600   # stale -> offline
     assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).status_code == 503
+
+
+def test_pc_pairs_with_access_code(monkeypatch):
+    import hashlib, hmac, importlib.util, time
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("run_local", root / "local_engine" / "run_local.py")
+    rl = importlib.util.module_from_spec(spec); spec.loader.exec_module(rl)
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "Mon code d'été")
+    monkeypatch.delenv("RSAI_GPU_SECRET", raising=False)
+    monkeypatch.delenv("RSAI_GPU_URL", raising=False)
+    appmod._registered.update(url=None, at=0.0)
+    secret = rl.derive_secret(" Mon code d’été ")   # typed on the PC keyboard
+    assert secret == appmod._gpu_secret()
+    url, exp = "wss://x.trycloudflare.com/ws", int(time.time()) + 60
+    sig = hmac.new(secret.encode(), f"rsai-register:{url}:{exp}".encode(), hashlib.sha256).hexdigest()
+    c = TestClient(appmod.app)
+    assert c.post("/v1/gen/register", json={"url": url, "exp": exp, "sig": sig}).status_code == 200

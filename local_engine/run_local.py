@@ -5,9 +5,9 @@
   3. Cloudflare quick tunnel (free, no account)     https://<random>.trycloudflare.com -> :8000
   4. announces wss://<random>.trycloudflare.com/ws to the page every 2 min (signed)
 
-Config: a `.env` file next to this script with
-  RSAI_SITE=https://reality-shift.onrender.com
-  RSAI_GPU_SECRET=<same value as RSAI_GPU_SECRET on Render>
+Config: a `.env` file next to this script with RSAI_SITE=https://reality-shift.onrender.com.
+Pairing: on first launch it asks for the page's access code (typed in this window, never sent
+anywhere) and stores only a derived key (RSAI_GPU_SECRET) in .env. The site derives the same key.
 Stop with Ctrl+C (the page then shows the engine as offline within 10 min, at once on next connect).
 """
 from __future__ import annotations
@@ -22,7 +22,10 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
+import urllib.error
 import urllib.request
+from getpass import getpass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +40,26 @@ def load_env() -> None:
                 os.environ.setdefault(k.strip(), v.strip())
 
 
+def derive_secret(access_code: str) -> str:
+    """Same derivation as the backend (_canon + HMAC): tolerant to keyboard quirks."""
+    table = {"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "--", "\u00a0": " "}
+    canon = "".join(table.get(ch, ch) for ch in unicodedata.normalize("NFC", access_code)).strip()
+    return hmac.new(canon.encode(), b"rsai-gpu-secret-v1", hashlib.sha256).hexdigest()
+
+
+def pair() -> str:
+    print("Première utilisation : tapez le code d'accès de votre page Reality Shift")
+    print("(le même que sur l'iPhone ; il n'est ni affiché ni enregistré, seule une clé dérivée est gardée).")
+    code = getpass("Code d'accès : ")
+    secret = derive_secret(code)
+    env = HERE / ".env"
+    lines = [l for l in (env.read_text(encoding="utf-8").splitlines() if env.exists() else [])
+             if not l.startswith("RSAI_GPU_SECRET=")]
+    env.write_text("\n".join(lines + [f"RSAI_GPU_SECRET={secret}"]) + "\n", encoding="utf-8")
+    os.environ["RSAI_GPU_SECRET"] = secret
+    return secret
+
+
 def register(site: str, secret: str, url: str) -> None:
     exp = int(time.time()) + 300
     sig = hmac.new(secret.encode(), f"rsai-register:{url}:{exp}".encode(), hashlib.sha256).hexdigest()
@@ -49,9 +72,10 @@ def register(site: str, secret: str, url: str) -> None:
 
 def main() -> None:
     load_env()
-    site, secret = os.environ.get("RSAI_SITE"), os.environ.get("RSAI_GPU_SECRET")
-    if not site or not secret:
-        sys.exit("Créez le fichier .env (RSAI_SITE et RSAI_GPU_SECRET), voir l'en-tête de run_local.py")
+    site = os.environ.get("RSAI_SITE")
+    if not site:
+        sys.exit("Fichier .env manquant : RSAI_SITE=https://<votre-page>.onrender.com")
+    secret = os.environ.get("RSAI_GPU_SECRET") or pair()
     cloudflared = shutil.which("cloudflared") or str(HERE / "cloudflared.exe")
     gw_dir = HERE if (HERE / "gateway.py").exists() else HERE.parent / "gpu"
     py = sys.executable
@@ -82,6 +106,14 @@ def main() -> None:
             try:
                 register(site, secret, found["url"])
                 print(time.strftime("%H:%M:%S"), "moteur annoncé à la page", flush=True)
+            except urllib.error.HTTPError as e:
+                if e.code == 401:
+                    print("Code refusé par la page. Relancez et retapez votre code d'accès.", flush=True)
+                    env = HERE / ".env"
+                    env.write_text("".join(l + "\n" for l in env.read_text(encoding="utf-8").splitlines()
+                                           if not l.startswith("RSAI_GPU_SECRET=")), encoding="utf-8")
+                    sys.exit(1)
+                print("annonce impossible :", e, flush=True)
             except Exception as e:  # keep running; retry next round
                 print("annonce impossible :", e, flush=True)
             for _ in range(120):
