@@ -186,7 +186,7 @@ class TokenResponse(BaseModel):
 def health() -> dict[str, Any]:
     return {"ok": True, "decartConfigured": bool(_cfg("DECART_API_KEY")),
             "accessCodeConfigured": bool(_cfg("RSAI_ACCESS_CODE")),
-            "generativeConfigured": bool(_cfg("RSAI_GPU_URL") and _cfg("RSAI_GPU_SECRET"))}
+            "generativeConfigured": bool(_gpu_url() and _cfg("RSAI_GPU_SECRET"))}
 
 
 def make_gpu_token(secret: str, ttl_s: int = 60, now: float | None = None) -> tuple[str, int]:
@@ -196,12 +196,51 @@ def make_gpu_token(secret: str, ttl_s: int = 60, now: float | None = None) -> tu
     return f"{exp}.{sig}", exp
 
 
+_registered: dict[str, Any] = {"url": None, "at": 0.0}
+REGISTER_FRESH_S = 600
+
+
+class RegisterRequest(BaseModel):
+    url: str = Field(max_length=300)
+    exp: int
+    sig: str = Field(max_length=128)
+
+
+@app.post("/v1/gen/register")
+def gen_register(body: RegisterRequest, request: Request) -> dict[str, Any]:
+    """The owner's PC (local_engine/run_local.py) announces its current tunnel URL, signed with RSAI_GPU_SECRET.
+
+    Quick tunnels get a new address at every start, so the PC re-registers every couple of minutes.
+    """
+    secret = _cfg("RSAI_GPU_SECRET")
+    host = request.client.host if request.client else "unknown"
+    if _too_many(f"register:{host}", 10):
+        raise HTTPException(429, "Too many requests")
+    if not secret:
+        raise HTTPException(503, "RSAI_GPU_SECRET not set")
+    good = hmac.new(secret.encode(), f"rsai-register:{body.url}:{body.exp}".encode(), hashlib.sha256).hexdigest()
+    if body.exp < time.time() or not hmac.compare_digest(body.sig, good):
+        raise HTTPException(401, "bad signature")
+    if not body.url.startswith("wss://"):
+        raise HTTPException(400, "wss:// required")
+    _registered.update(url=body.url, at=time.time())
+    return {"ok": True}
+
+
+def _gpu_url() -> str | None:
+    if _cfg("RSAI_GPU_URL"):
+        return _cfg("RSAI_GPU_URL")
+    if _registered["url"] and time.time() - _registered["at"] < REGISTER_FRESH_S:
+        return _registered["url"]
+    return None
+
+
 @app.post("/v1/gen/session", dependencies=[Depends(require_access), Depends(rate_limit)])
 def gen_session() -> dict[str, Any]:
-    """Where and how the camera connects to OUR generative engine (JoyAI-Video-Edit on a rented GPU)."""
-    url, secret = _cfg("RSAI_GPU_URL"), _cfg("RSAI_GPU_SECRET")
+    """Where and how the camera connects to OUR generative engine (rented GPU or the owner's PC)."""
+    url, secret = _gpu_url(), _cfg("RSAI_GPU_SECRET")
     if not url or not secret:
-        raise HTTPException(503, "Moteur génératif non configuré (RSAI_GPU_URL / RSAI_GPU_SECRET).")
+        raise HTTPException(503, "Moteur IA hors ligne : allumez le moteur sur votre PC (ou configurez RSAI_GPU_URL).")
     if not url.startswith("wss://") and _cfg("RSAI_ALLOW_INSECURE_GPU") != "1":
         raise HTTPException(503, "RSAI_GPU_URL doit commencer par wss:// (flux chiffré).")
     token, exp = make_gpu_token(secret)

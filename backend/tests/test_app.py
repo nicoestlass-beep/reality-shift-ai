@@ -161,3 +161,23 @@ def test_gpu_installer_up_to_date():
     spec = importlib.util.spec_from_file_location("bgi", root / "scripts" / "build_gpu_installer.py")
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     assert (root / "gpu" / "install_runpod.sh").read_text() == m.build(), "run scripts/build_gpu_installer.py"
+
+
+def test_pc_registration(monkeypatch):
+    import hashlib, hmac, time
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "c0de")
+    monkeypatch.setenv("RSAI_GPU_SECRET", "s3cret")
+    monkeypatch.delenv("RSAI_GPU_URL", raising=False)
+    appmod._registered.update(url=None, at=0.0)
+    c = TestClient(appmod.app)
+    assert c.get("/health").json()["generativeConfigured"] is False
+    url, exp = "wss://abc.trycloudflare.com/ws", int(time.time()) + 60
+    sig = hmac.new(b"s3cret", f"rsai-register:{url}:{exp}".encode(), hashlib.sha256).hexdigest()
+    assert c.post("/v1/gen/register", json={"url": url, "exp": exp, "sig": "0" * 64}).status_code == 401
+    assert c.post("/v1/gen/register", json={"url": url, "exp": exp, "sig": sig}).status_code == 200
+    assert c.get("/health").json()["generativeConfigured"] is True
+    assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).json()["url"] == url
+    appmod._registered["at"] = time.time() - 3600   # stale -> offline
+    assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).status_code == 503
