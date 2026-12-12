@@ -144,7 +144,7 @@ struct FaceSection: View {
     var body: some View {
         let s = model.state
         SectionTitle(title: "Carnation")
-        SwatchRow(colors: LocalRenderPlan.monkScale.enumerated().map { ("\($0.offset + 1)", $0.element) },
+        SwatchRow(colors: LocalRenderPlan.monkScale.enumerated().map { (name: "\($0.offset + 1)", hex: $0.element) },
                   selected: s.skin?.tone.map(String.init)) { model.apply([.setSkinTone(tone: Int($0) ?? 5)], label: "Carnation \($0)/10") }
         HStack {
             Button("Plus claire") { model.apply([.shiftSkinTone(steps: -1)], label: "Peau plus claire") }

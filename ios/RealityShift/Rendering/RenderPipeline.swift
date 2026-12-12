@@ -35,7 +35,7 @@ final class RenderPipeline: @unchecked Sendable {
     /// Last rendered frame (for photo capture).
     var latestImage: CIImage? { lock.withLock { _latest } }
 
-    init() {
+    @MainActor init() {
         guard let device = MTLCreateSystemDefaultDevice() else { fatalError("Metal is required") }
         self.device = device
         self.ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false, .name: "rsai"])

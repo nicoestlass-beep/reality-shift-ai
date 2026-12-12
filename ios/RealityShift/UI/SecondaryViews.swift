@@ -68,7 +68,8 @@ struct HistoryView: View {
                 }
                 Section("Modifications (plus récentes en haut)") {
                     if model.session.history.isEmpty { Text("Aucune modification").foregroundStyle(.secondary) }
-                    ForEach(Array(model.historyLabels.enumerated()), id: \.offset) { _, entry in
+                    ForEach(Array(model.historyLabels.enumerated()), id: \.offset) { pair in
+                        let entry = pair.element
                         VStack(alignment: .leading) {
                             Text(entry.label.isEmpty ? "Modification" : entry.label)
                             Text(entry.date, style: .time).font(.caption).foregroundStyle(.secondary)
