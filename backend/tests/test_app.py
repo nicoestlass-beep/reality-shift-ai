@@ -126,3 +126,38 @@ def test_login_explains_missing_code(monkeypatch):
     c = TestClient(appmod.app)
     r = c.post("/login", data={"code": "x"}, follow_redirects=False)
     assert r.status_code == 503 and "RSAI_ACCESS_CODE" in r.text
+
+
+def test_gen_session_token_matches_gateway(monkeypatch):
+    import importlib.util, sys
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    gw_path = Path(__file__).resolve().parents[2] / "gpu" / "gateway.py"
+    spec = importlib.util.spec_from_file_location("rsai_gateway", gw_path)
+    gw = importlib.util.module_from_spec(spec); spec.loader.exec_module(gw)
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "c0de")
+    c = TestClient(appmod.app)
+    monkeypatch.delenv("RSAI_GPU_URL", raising=False)
+    assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).status_code == 503
+    monkeypatch.setenv("RSAI_GPU_URL", "ws://insecure/ws")
+    monkeypatch.setenv("RSAI_GPU_SECRET", "s3cret")
+    assert c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"}).status_code == 503
+    monkeypatch.setenv("RSAI_GPU_URL", "wss://pod-8000.proxy.runpod.net/ws")
+    r = c.post("/v1/gen/session", headers={"X-RSAI-Access": "c0de"})
+    assert r.status_code == 200
+    tok = r.json()["token"]
+    assert gw.token_valid(tok, "s3cret")
+    assert not gw.token_valid(tok, "other")
+    assert not gw.token_valid(tok, "s3cret", now=r.json()["expiresAt"] + 1)
+    assert not gw.token_valid("garbage", "s3cret")
+    assert c.post("/v1/gen/session").status_code == 401
+
+
+def test_gpu_installer_up_to_date():
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("bgi", root / "scripts" / "build_gpu_installer.py")
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    assert (root / "gpu" / "install_runpod.sh").read_text() == m.build(), "run scripts/build_gpu_installer.py"

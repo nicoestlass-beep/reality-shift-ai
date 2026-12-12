@@ -1,16 +1,16 @@
 // Reality Shift - mobile web client (Safari on iPhone, no install).
 // Chat commands are parsed by the backend (same engine + lexicon as the iOS app).
-// Two rendering tiers, like the iOS app:
-//  - Effets locaux (local.js): hair / skin / clothes recolor + lip tint computed IN the browser. Free,
-//    no key, frames never leave the phone.
-//  - Studio IA (Decart realtime over WebRTC): generative edits (gender, age, objects...). Optional,
-//    paid, needs DECART_API_KEY on the server. The backend mints a short-lived token per connection;
-//    no secret is embedded in this page.
+// Rendering, by priority:
+//  1. IA générative (gen.js): the camera is redrawn live by JoyAI-Video-Edit on OUR rented GPU and
+//     the result replaces the preview. Real appearance changes (hair, clothes, objects...).
+//  2. Filtre couleur (local.js): fallback when the GPU is off. A colour filter on segmentation masks,
+//     computed in the browser. Explicitly NOT presented as AI.
 import { LocalEffects } from "/static/local.js";
+import { GenerativeCamera } from "/static/gen.js";
 
 const GEN_FR = { gender: "genre", age: "âge", "hair shape": "coupe / longueur", "facial hair": "barbe",
   "body shape": "silhouette", "hand object": "objet en main" };
-const genFr = (k) => GEN_FR[k] || (k.startsWith("clothing:") ? "forme du vêtement (la couleur est appliquée en local)" : k.startsWith("accessory:") ? "accessoire" : k);
+const genFr = (k) => GEN_FR[k] || (k.startsWith("clothing:") ? "forme du vêtement" : k.startsWith("accessory:") ? "accessoire" : k);
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -20,11 +20,13 @@ const store = {
 
 let session = store.load() || { state: null, history: [] };   // history: previous states (undo)
 let camStream = null;
-let realtime = null;
-let lastPrompt = "";
-let effects = null;       // LocalEffects, loaded on first camera start
+let effects = null;       // LocalEffects (colour filter fallback), loaded on first camera start
 let effectsError = null;
 let localPlan = null;
+let prompt = "";
+let genAvailable = false; // server has a GPU engine configured
+let aiOn = true;          // user toggle
+let engine = null;        // GenerativeCamera
 
 function say(text) { $("reply").textContent = text; }
 
@@ -37,7 +39,10 @@ async function api(path, body) {
   });
   if (res.status === 401) { location.reload(); throw new Error("Session expirée, reconnectez-vous."); }
   if (res.status === 429) throw new Error("Trop de tentatives, réessayez dans une minute.");
-  if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
+  if (!res.ok) {
+    let detail = ""; try { detail = (await res.json()).detail || ""; } catch {}
+    throw new Error(detail || `Erreur serveur (${res.status})`);
+  }
   return res.json();
 }
 
@@ -49,23 +54,26 @@ function isInitial(state) {
     && !Object.keys(state.clothing).length && !state.accessories.length;
 }
 
-const showingEffects = () => !!(camStream && !realtime && effects?.active);
+const showingGen = () => !!(camStream && engine?.active);
+const showingEffects = () => !!(camStream && !showingGen() && effects?.active);
 
 function refreshBadges() {
-  $("aibadge").hidden = !realtime || isInitial(session.state);
-  $("cloud").hidden = !realtime;
+  const gen = showingGen();
+  $("aibadge").hidden = !gen;
+  $("cloud").hidden = !(engine && engine.status !== "off");
   let mode = camStream ? "Aperçu caméra" : "Caméra éteinte";
-  if (realtime) mode = "Studio IA";
+  if (gen) mode = `IA générative · ${engine.latencyMs ?? "…"} ms · ${Math.round(engine.outFps)} i/s`;
+  else if (engine?.status === "connecting" || engine?.status === "queued") mode = "Connexion au moteur IA…";
   else if (showingEffects()) mode = `Filtre couleur (pas d'IA) · ${Math.round(effects.ms)} ms`;
-  else if (camStream && !effects && !effectsError) mode = "Chargement des effets…";
   $("mode").textContent = mode;
-  $("studioBtn").textContent = realtime ? "Arrêter le Studio IA" : "Démarrer le Studio IA";
-  $("studioBtn").disabled = !camStream && !realtime;
+  $("studioBtn").textContent = aiOn ? "Moteur IA : activé" : "Moteur IA : désactivé";
+  $("studioBtn").disabled = !genAvailable;
   $("shotBtn").disabled = !camStream;
+  $("gen").hidden = !gen;
   $("fx").hidden = !showingEffects();
-  $("local").style.visibility = showingEffects() ? "hidden" : "visible";
+  $("local").style.visibility = gen || showingEffects() ? "hidden" : "visible";
 }
-setInterval(() => { if (showingEffects()) refreshBadges(); }, 1000);
+setInterval(() => { if (showingGen() || showingEffects()) refreshBadges(); }, 1000);
 
 async function loadEffects() {
   if (effects || effectsError) return;
@@ -78,10 +86,20 @@ async function loadEffects() {
     effects.start();
   } catch (e) {
     effectsError = e;
-    say(`Effets locaux indisponibles sur ce navigateur : ${e.message || e}`);
   }
-  refreshBadges();
-}
+  }
+
+/** Starts, re-targets or stops the generative stream to match the current state. */
+async function syncEngine() {
+  const want = camStream && genAvailable && aiOn && !isInitial(session.state) && prompt;
+  if (!want) { engine?.stop(); refreshBadges(); return; }
+  if (!engine) {
+    engine = new GenerativeCamera($("local"), $("gen"), api);
+    engine.onStatus = (st, detail) => { if (detail) say(detail); refreshBadges(); };
+  }
+  if (engine.status === "off" || engine.status === "error") await engine.connect(prompt);
+  else if (engine.prompt !== prompt) engine.restart(prompt);
+  }
 
 async function startCamera() {
   camStream = await navigator.mediaDevices.getUserMedia({
@@ -90,53 +108,23 @@ async function startCamera() {
   });
   $("local").srcObject = camStream;
   $("camBtn").textContent = "Éteindre la caméra";
-  if (!localPlan && session.state) localPlan = (await api("/v1/plan", { text: "", state: session.state })).local;
-  refreshBadges();
-  loadEffects();
+  if (session.state) {
+    const cur = await api("/v1/plan", { text: "", state: session.state });
+    localPlan = cur.local; prompt = cur.prompt;
+  }
+    await syncEngine();
+  if (!genAvailable) loadEffects();
 }
 
 async function stopAll() {
-  await stopStudio();
+  engine?.stop();
   camStream?.getTracks().forEach((t) => t.stop());
   camStream = null;
   effects?.stop();
   effects = null;              // released; reloaded (from cache) on next camera start
   $("local").srcObject = null;
   $("camBtn").textContent = "Activer la caméra";
-  refreshBadges();
-}
-
-async function startStudio() {
-  say("Connexion au Studio IA…");
-  // Loaded only when the Studio is used: the local mode never contacts a third party.
-  const { createDecartClient, models } = await import("https://esm.sh/@decartai/sdk@0.3.0");
-  const model = models.realtime("lucy-2.5");
-  // Decart expects the model's frame size (portrait = width/height swapped).
-  await camStream.getVideoTracks()[0].applyConstraints({ width: model.height, height: model.width, frameRate: model.fps }).catch(() => {});
-  const client = createDecartClient({
-    // Called before every dial: each connection uses a fresh 2-minute token from our backend.
-    apiKeyProvider: async () => (await api("/v1/realtime/token", { model: "lucy-2.5" })).apiKey,
-  });
-  const plan = await api("/v1/plan", { text: "", state: session.state });
-  lastPrompt = plan.prompt;
-  realtime = await client.realtime.connect(camStream, {
-    model,
-    mirror: "auto",
-    onRemoteStream: (remote) => { $("remote").srcObject = remote; $("remote").hidden = false; $("local").hidden = true; },
-    initialState: { prompt: { text: lastPrompt, enhance: true } },
-  });
-  realtime.on?.("error", (e) => say(`Studio IA : ${e?.message || e}`));
-  say("Studio IA actif. Décrivez une transformation.");
-  refreshBadges();
-}
-
-async function stopStudio() {
-  if (!realtime) return;
-  try { realtime.disconnect(); } catch {}
-  realtime = null;
-  $("remote").hidden = true; $("local").hidden = false; $("remote").srcObject = null;
-  refreshBadges();
-}
+  }
 
 async function send(text) {
   const plan = await api("/v1/plan", { text, state: session.state });
@@ -149,31 +137,33 @@ async function send(text) {
   session.history = session.history.slice(-100);
   store.save(session);
   const current = await api("/v1/plan", { text: "", state: session.state });
-  const prompt = current.prompt;
+  prompt = current.prompt;
   localPlan = current.local;
   effects?.setPlan(localPlan);
-  if (realtime && prompt !== lastPrompt) { realtime.setPrompt(prompt, { enhance: true }); lastPrompt = prompt; }
+  await syncEngine();
   const lines = [];
   if (!plan.commands.length) lines.push("Je n'ai pas compris. Exemple : « cheveux roux », « peau plus foncée », « pull rouge », « maquillage discret ».");
   else lines.push(plan.control === "undo" ? "Dernière modification annulée." : `Compris (${plan.commands.length} modification${plan.commands.length > 1 ? "s" : ""}).`);
   if (plan.unparsed.length) lines.push(`Pas compris : « ${plan.unparsed.join(" », « ")} ».`);
-  const gen = [...new Set((localPlan?.requiresGenerative || []).map(genFr))];
-  if (!realtime && gen.length) lines.push(`Visible seulement avec le Studio IA : ${gen.join(", ")}.`);
+  if (!genAvailable && !isInitial(session.state)) {
+    const gen = [...new Set((localPlan?.requiresGenerative || []).map(genFr))];
+    lines.push("Moteur IA non branché : seul un filtre couleur est appliqué" + (gen.length ? ` (pas de ${gen.join(", ")})` : "") + ".");
+  }
   say(lines.join("\n"));
-  refreshBadges();
-}
+  }
 
 async function capture() {
   // Saved only on this explicit tap; nothing is uploaded (share sheet = your choice).
-  const v = realtime ? $("remote") : showingEffects() ? $("fx") : $("local");
+  const gen = showingGen();
+  const v = gen ? $("gen") : showingEffects() ? $("fx") : $("local");
   const c = $("canvas");
   c.width = v.videoWidth || v.width; c.height = v.videoHeight || v.height;
   const g = c.getContext("2d");
   g.drawImage(v, 0, 0);
-  if (isInitial(session.state) && !realtime) return saveOrShare(c, "Reality Shift");
+  if (!gen && !showingEffects()) return saveOrShare(c, "Reality Shift");
   // Visible AI notice burned into the image.
   const fs = Math.max(14, c.width * 0.032), pad = fs * 0.6;
-  const text = realtime ? "Modifié par IA · Reality Shift" : "Image retouchée (filtre) · Reality Shift";
+  const text = gen ? "Modifié par IA · Reality Shift" : "Image retouchée (filtre) · Reality Shift";
   g.font = `600 ${fs}px -apple-system, system-ui, sans-serif`;
   const w = g.measureText(text).width + pad * 2, h = fs + pad;
   g.fillStyle = "rgba(0,0,0,.55)";
@@ -202,10 +192,11 @@ $("chat").addEventListener("submit", guard(async (e) => {
   await send(t);
 }));
 $("camBtn").addEventListener("click", guard(() => (camStream ? stopAll() : startCamera())));
-$("studioBtn").addEventListener("click", guard(() => (realtime ? stopStudio() : startStudio())));
+$("studioBtn").addEventListener("click", guard(async () => { aiOn = !aiOn; await syncEngine(); if (!aiOn) loadEffects(); }));
 $("undoBtn").addEventListener("click", guard(() => send("annule")));
 $("resetBtn").addEventListener("click", guard(() => send("reviens à mon apparence initiale")));
 $("shotBtn").addEventListener("click", guard(capture));
 $("settingsBtn").addEventListener("click", () => $("settings").showModal());
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
+fetch("/health").then((r) => r.json()).then((h) => { genAvailable = !!h.generativeConfigured; refreshBadges(); }).catch(() => {});
 refreshBadges();

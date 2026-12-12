@@ -3,8 +3,8 @@
 html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
 #stage { position: fixed; inset: 0; overflow: hidden; }
 video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#local, #fx { transform: scaleX(-1); }
-#fx { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#local, #fx, #gen { transform: scaleX(-1); }
+#fx, #gen { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
 .pill { background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .pill.danger { background: rgba(220, 38, 38, .85); }

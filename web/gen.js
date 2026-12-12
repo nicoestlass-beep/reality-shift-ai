@@ -1,0 +1,145 @@
+// Reality Shift - generative camera: the camera feed is redrawn by a real-time video diffusion model
+// (JoyAI-Video-Edit, 16B, on OUR rented GPU) and the result replaces the camera preview directly.
+//
+// Wire protocol = JoyAI's own streaming server (deploy/static/index.html in its repo), MJPEG mode:
+//   client -> {type:"start", session_id, prompt, width, height, fps, input_codec:"mjpeg", output_codec:"mjpeg"}
+//   client -> {type:"frame_meta", session_id, seq, t_capture_ms} then the JPEG bytes, per frame
+//   server -> {type:"output_frame", source_seq, t_capture_ms, ...} then the edited JPEG bytes
+//   client -> {type:"ack", session_id, recv} (flow control), {type:"ping", ...} every second
+// A new "start" on the same socket restarts the stream with a new instruction (no reconnection).
+// The socket goes through gpu/gateway.py, opened with a 60 s token minted by our backend.
+
+const SEND_W = 480, SEND_H = 848;            // portrait; the server snaps to its 840x480 grid
+const FPS = 24;
+const MAX_IN_FLIGHT = 12;                     // frames sent but not yet returned: beyond, skip (no lag build-up)
+
+export class GenerativeCamera {
+  constructor(video, out, api) {
+    this.video = video;
+    this.out = out;                            // <canvas> shown in place of the camera preview
+    this.api = api;
+    this.ws = null;
+    this.sessionId = null;
+    this.prompt = "";
+    this.granted = false;
+    this.seq = 0;
+    this.recv = 0;
+    this.pendingMeta = null;
+    this.latencyMs = null;                     // capture -> edited frame displayed, measured end to end
+    this.outFps = 0;
+    this.status = "off";                       // off | connecting | queued | live | error
+    this.onStatus = () => {};
+    this.onFrame = () => {};
+    this.grab = Object.assign(document.createElement("canvas"), { width: SEND_W, height: SEND_H });
+    this.grabCtx = this.grab.getContext("2d");
+    this.outCtx = out.getContext("2d");
+    this.timer = null;
+    this.pinger = null;
+    this.encoding = false;
+    this.lastOut = 0;
+  }
+
+  get active() { return this.status === "live"; }
+
+  setStatus(s, detail = "") { this.status = s; this.onStatus(s, detail); }
+
+  async connect(prompt) {
+    this.prompt = prompt;
+    if (this.ws) return this.restart(prompt);
+    this.setStatus("connecting");
+    const { url, token } = await this.api("/v1/gen/session", {});
+    const ws = new WebSocket(`${url}?t=${encodeURIComponent(token)}`);
+    ws.binaryType = "arraybuffer";
+    this.ws = ws;
+    ws.onmessage = (ev) => this.onMessage(ev);
+    ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
+      this.cleanup();
+      this.setStatus(ev.code === 4401 ? "error" : "off", ev.code === 4401 ? "Accès refusé par le serveur GPU." : "Connexion au moteur fermée.");
+    };
+    ws.onerror = () => this.setStatus("error", "Serveur GPU injoignable (est-il allumé ?).");
+    this.pinger = setInterval(() => this.send({ type: "ping", t: Date.now(), recv: this.recv }), 1000);
+  }
+
+  send(obj) {
+    if (this.ws?.readyState === WebSocket.OPEN && this.sessionId) this.ws.send(JSON.stringify({ session_id: this.sessionId, ...obj }));
+  }
+
+  start() {
+    this.sessionId = crypto.randomUUID().replace(/-/g, "");
+    this.seq = 0; this.recv = 0; this.pendingMeta = null;
+    this.ws.send(JSON.stringify({
+      type: "start", session_id: this.sessionId, prompt: this.prompt,
+      width: SEND_W, height: SEND_H, fps: FPS, use_pe: false,
+      input_codec: "mjpeg", output_codec: "mjpeg", output_quality: 82,
+    }));
+    if (!this.timer) this.timer = setInterval(() => this.pushFrame(), 1000 / FPS);
+  }
+
+  restart(prompt) {
+    this.prompt = prompt;
+    if (this.granted) this.start();             // server tears the old stream down and starts the new instruction
+  }
+
+  onMessage(ev) {
+    if (typeof ev.data === "string") {
+      const msg = JSON.parse(ev.data);
+      if (msg.session_id && this.sessionId && msg.session_id !== this.sessionId && msg.type !== "session_granted") return;
+      switch (msg.type) {
+        case "queue_position": this.setStatus("queued", `File d'attente : ${msg.ahead ?? msg.position}`); break;
+        case "session_granted": this.granted = true; this.start(); this.setStatus("connecting", "Moteur prêt, premières images…"); break;
+        case "output_frame": this.pendingMeta = msg; break;
+        case "session_timeout": this.stop(); this.setStatus("off", "Session libérée après inactivité."); break;
+        default: break;
+      }
+      return;
+    }
+    const meta = this.pendingMeta; this.pendingMeta = null;
+    this.recv++;
+    this.send({ type: "ack", recv: this.recv });
+    createImageBitmap(new Blob([ev.data], { type: "image/jpeg" })).then((bmp) => {
+      if (this.out.width !== bmp.width || this.out.height !== bmp.height) { this.out.width = bmp.width; this.out.height = bmp.height; }
+      this.outCtx.drawImage(bmp, 0, 0);
+      bmp.close?.();
+      const now = performance.now();
+      if (this.lastOut) this.outFps = this.outFps * 0.9 + (1000 / Math.max(1, now - this.lastOut)) * 0.1;
+      this.lastOut = now;
+      if (meta?.t_capture_ms) this.latencyMs = Date.now() - meta.t_capture_ms;   // same clock: real end-to-end delay
+      if (this.status !== "live") this.setStatus("live");
+      this.onFrame();
+    }).catch(() => {});
+  }
+
+  pushFrame() {
+    const v = this.video, ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !this.granted || this.encoding || v.readyState < 2) return;
+    if (this.seq - this.recv > MAX_IN_FLIGHT || ws.bufferedAmount > 600_000) return;   // drop instead of lagging
+    // Center-crop ("cover") the camera into the portrait send size.
+    const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(SEND_W / vw, SEND_H / vh);
+    const dw = vw * s, dh = vh * s;
+    this.grabCtx.drawImage(v, (SEND_W - dw) / 2, (SEND_H - dh) / 2, dw, dh);
+    const t = Date.now();
+    this.encoding = true;
+    this.grab.toBlob((blob) => {
+      this.encoding = false;
+      if (!blob || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      this.seq++;
+      this.send({ type: "frame_meta", seq: this.seq, t_capture_ms: t });
+      ws.send(blob);
+    }, "image/jpeg", 0.7);
+  }
+
+  cleanup() {
+    clearInterval(this.timer); this.timer = null;
+    clearInterval(this.pinger); this.pinger = null;
+    this.granted = false; this.ws = null; this.sessionId = null;
+  }
+
+  stop() {
+    const ws = this.ws;
+    if (!ws) return;
+    try { this.send({ type: "stop" }); ws.close(); } catch {}
+    this.cleanup();
+    this.setStatus("off");
+  }
+}

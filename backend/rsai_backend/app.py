@@ -185,7 +185,27 @@ class TokenResponse(BaseModel):
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {"ok": True, "decartConfigured": bool(_cfg("DECART_API_KEY")),
-            "accessCodeConfigured": bool(_cfg("RSAI_ACCESS_CODE"))}
+            "accessCodeConfigured": bool(_cfg("RSAI_ACCESS_CODE")),
+            "generativeConfigured": bool(_cfg("RSAI_GPU_URL") and _cfg("RSAI_GPU_SECRET"))}
+
+
+def make_gpu_token(secret: str, ttl_s: int = 60, now: float | None = None) -> tuple[str, int]:
+    """Short-lived token checked by gpu/gateway.py (same HMAC scheme). Only needed to open the socket."""
+    exp = int((time.time() if now is None else now) + ttl_s)
+    sig = hmac.new(secret.encode(), f"rsai-gpu:{exp}".encode(), hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}", exp
+
+
+@app.post("/v1/gen/session", dependencies=[Depends(require_access), Depends(rate_limit)])
+def gen_session() -> dict[str, Any]:
+    """Where and how the camera connects to OUR generative engine (JoyAI-Video-Edit on a rented GPU)."""
+    url, secret = _cfg("RSAI_GPU_URL"), _cfg("RSAI_GPU_SECRET")
+    if not url or not secret:
+        raise HTTPException(503, "Moteur génératif non configuré (RSAI_GPU_URL / RSAI_GPU_SECRET).")
+    if not url.startswith("wss://") and _cfg("RSAI_ALLOW_INSECURE_GPU") != "1":
+        raise HTTPException(503, "RSAI_GPU_URL doit commencer par wss:// (flux chiffré).")
+    token, exp = make_gpu_token(secret)
+    return {"url": url, "token": token, "expiresAt": exp}
 
 
 @app.post("/v1/realtime/token", response_model=TokenResponse,
