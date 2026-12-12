@@ -21,10 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: ./scripts/download_models.sh
-      - run: cd ios && xcodegen generate
       - name: Build (unsigned) and test on simulator
-        run: |
-          cd ios
-          xcodebuild -project RealityShift.xcodeproj -scheme RealityShift \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
-            CODE_SIGNING_ALLOWED=NO test | tee build.log
+        run: ./scripts/ci_ios.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-build-log, path: ios/build.log, if-no-files-found: ignore }
