@@ -24,6 +24,7 @@ import hmac
 import mimetypes
 import os
 import time
+import unicodedata
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -134,7 +135,7 @@ LOGIN_PAGE = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <title>Reality Shift</title><link rel="stylesheet" href="/static/styles.css"></head>
 <body><main class="login"><h1>Reality Shift</h1><p>Accès privé.</p>
 <form method="post" action="/login"><label>Code d'accès
-<input name="code" type="password" autocomplete="current-password" required autofocus></label>
+<input name="code" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus></label>
 <p class="err">{error}</p><button type="submit">Entrer</button></form></main></body></html>"""
 
 
@@ -144,13 +145,23 @@ def login(request: Request, code: str = Form(...)) -> Response:
     if _too_many(f"login:{host}", 5):
         return HTMLResponse(LOGIN_PAGE.format(error="Trop d'essais. Réessayez dans une minute."), status_code=429)
     expected = _cfg("RSAI_ACCESS_CODE")
-    if not expected or not hmac.compare_digest(code.encode(), expected.encode()):
+    if not expected:
+        return HTMLResponse(LOGIN_PAGE.format(
+            error="Serveur non configuré : ajoutez la variable RSAI_ACCESS_CODE (exactement ce nom) sur Render."),
+            status_code=503)
+    if not hmac.compare_digest(_canon(code).encode(), _canon(expected).encode()):
         return HTMLResponse(LOGIN_PAGE.format(error="Code incorrect."), status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(SESSION_COOKIE, make_session_cookie(expected), max_age=SESSION_DAYS * 86400,
                     httponly=True, secure=request.url.scheme == "https" or _cfg("RSAI_SECURE_COOKIE", "1") == "1",
                     samesite="strict")
     return resp
+
+
+def _canon(code: str) -> str:
+    """Tolerates what phone keyboards do to a typed code: Unicode form, smart quotes/dashes, edge spaces."""
+    table = {"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "--", "\u00a0": " "}
+    return "".join(table.get(ch, ch) for ch in unicodedata.normalize("NFC", code)).strip()
 
 
 @app.post("/logout")

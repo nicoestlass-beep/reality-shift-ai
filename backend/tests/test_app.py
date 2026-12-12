@@ -106,3 +106,23 @@ def test_login_brute_force_limited(monkeypatch):
     c = TestClient(app_module.app)
     codes = [c.post("/login", data={"code": f"x{i}"}).status_code for i in range(6)]
     assert codes[-1] == 429
+
+
+def test_login_tolerates_phone_keyboard(monkeypatch):
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "l'été--42")
+    monkeypatch.setenv("RSAI_SECURE_COOKIE", "0")
+    appmod._hits.clear() if hasattr(appmod, "_hits") else None
+    c = TestClient(appmod.app)
+    r = c.post("/login", data={"code": " l’éte—""42 "}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_login_explains_missing_code(monkeypatch):
+    from fastapi.testclient import TestClient
+    from rsai_backend import app as appmod
+    monkeypatch.delenv("RSAI_ACCESS_CODE", raising=False)
+    c = TestClient(appmod.app)
+    r = c.post("/login", data={"code": "x"}, follow_redirects=False)
+    assert r.status_code == 503 and "RSAI_ACCESS_CODE" in r.text
