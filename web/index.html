@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Reality Shift · Web</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main id="stage">
+    <video id="local" playsinline muted autoplay></video>
+    <video id="remote" playsinline autoplay hidden></video>
+
+    <header class="top">
+      <span id="mode" class="pill">Aperçu caméra</span>
+      <span id="cloud" class="pill danger" hidden>Vidéo envoyée au cloud</span>
+      <span id="aibadge" class="pill" hidden>Modifié par IA</span>
+      <button id="settingsBtn" class="icon" aria-label="Paramètres">⚙︎</button>
+    </header>
+
+    <section class="bottom">
+      <div id="reply" class="bubble">Activez la caméra, puis décrivez une transformation. Le rendu se fait dans le Studio IA (cloud).</div>
+      <form id="chat" class="chat">
+        <input id="msg" autocomplete="off" placeholder="Ex. : cheveux longs bouclés et pull blanc" aria-label="Instruction">
+        <button type="submit" aria-label="Envoyer">↑</button>
+      </form>
+      <div class="controls">
+        <button id="camBtn">Activer la caméra</button>
+        <button id="studioBtn" disabled>Démarrer le Studio IA</button>
+        <button id="undoBtn">Annuler</button>
+        <button id="resetBtn">Initial</button>
+        <button id="shotBtn" disabled>Capturer</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Paramètres</h2>
+      <label>Code d'accès du serveur
+        <input id="accessCode" type="password" autocomplete="current-password">
+      </label>
+      <p class="note">La vidéo n'est envoyée au fournisseur (Decart) que pendant une session Studio IA, chiffrée. Aucune clé secrète n'est présente dans cette page : le serveur délivre un jeton de 2 minutes.</p>
+      <button value="ok">Enregistrer</button>
+    </form>
+  </dialog>
+  <canvas id="canvas" hidden></canvas>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

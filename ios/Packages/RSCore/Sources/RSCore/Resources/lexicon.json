@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "_comment": "Single source of truth for the rule-based command parser (Swift RSCore + Python backend). All phrases are NORMALIZED: lowercase, no accents, apostrophes/hyphens/punctuation replaced by a single space.",
+
+  "undo": ["annule", "annuler", "annules", "undo", "defais", "defaire", "retour en arriere", "reviens en arriere", "derniere modification"],
+  "reset": ["apparence initiale", "apparence d origine", "apparence normale", "mon vrai visage", "reinitialise", "reinitialiser", "remets moi comme avant", "comme au depart", "tout effacer", "efface tout", "enleve tout", "reset", "start over", "original appearance", "back to normal"],
+  "removal": ["enleve", "enlever", "enlevez", "retire", "retirer", "supprime", "supprimer", "sans", "rase", "raser", "rasee", "remove", "take off", "no more", "without", "efface", "effacer", "fais disparaitre", "fait disparaitre", "get rid of"],
+
+  "sentenceSeparators": [" puis ", " ensuite ", " then "],
+  "clauseSeparators": [" et ", " avec ", " and ", " with ", " ainsi que "],
+
+  "gender": {
+    "feminine": ["femme", "feminine", "feminin", "fille", "woman", "female", "girl", "feminise", "feminiser"],
+    "masculine": ["homme", "masculin", "masculine", "garcon", "man", "male", "boy", "masculinise", "masculiniser"],
+    "androgynous": ["androgyne", "androgynous", "non binaire"]
+  },
+
+  "age": {
+    "unitWords": ["ans", "an", "years", "year", "yo"],
+    "decades": {"vingtaine": 25, "trentaine": 35, "quarantaine": 45, "cinquantaine": 55, "soixantaine": 65, "septantaine": 75, "twenties": 25, "thirties": 35, "forties": 45, "fifties": 55, "sixties": 65},
+    "relative": [
+      {"words": ["plus age", "plus agee", "plus vieux", "plus vieille", "vieillis moi", "vieillir", "older", "age me", "plus mature"], "years": 15},
+      {"words": ["beaucoup plus vieux", "beaucoup plus vieille", "beaucoup plus age", "beaucoup plus agee", "much older"], "years": 30},
+      {"words": ["plus jeune", "rajeunis moi", "rajeunir", "younger", "de age me"], "years": -10},
+      {"words": ["beaucoup plus jeune", "much younger"], "years": -20}
+    ]
+  },
+
+  "skin": {
+    "nouns": ["peau", "carnation", "teint", "skin", "complexion"],
+    "personNouns": ["femme", "homme", "personne", "fille", "garcon", "woman", "man", "person", "girl", "boy"],
+    "tones": {
+      "tres claire": 1, "tres clair": 1, "tres pale": 1, "very light": 1, "very fair": 1, "porcelaine": 1,
+      "pale": 2, "blanche": 2, "blanc": 2, "fair": 2, "white": 2,
+      "claire": 3, "clair": 3, "light": 3,
+      "doree": 5, "olive": 5, "tan": 5, "halee": 5,
+      "mate": 6, "mat": 6, "metisse": 6, "caramel": 6, "medium": 5,
+      "foncee": 8, "fonce": 8, "brown": 7, "dark": 8,
+      "noire": 9, "noir": 9, "black": 9,
+      "tres foncee": 10, "tres fonce": 10, "ebene": 10, "very dark": 10, "deep": 10
+    },
+    "darker": ["plus foncee", "plus fonce", "plus sombre", "plus mate", "plus bronzee", "plus bronze", "bronze", "bronzee", "darker", "more tanned"],
+    "lighter": ["plus claire", "plus clair", "plus pale", "lighter", "paler", "fairer"],
+    "step": 2
+  },
+
+  "hair": {
+    "nouns": ["cheveux", "chevelure", "coiffure", "coupe", "hair", "haircut", "hairstyle"],
+    "length": {
+      "long": ["long", "longs", "longue", "longues", "very long"],
+      "medium": ["mi long", "mi longs", "mi longue", "mi longues", "carre", "shoulder length", "medium"],
+      "short": ["court", "courts", "courte", "courtes", "short"],
+      "buzz": ["tres court", "tres courts", "buzz cut", "rases"]
+    },
+    "texture": {
+      "curly": ["boucle", "boucles", "bouclee", "bouclees", "curly", "curls", "anglaises"],
+      "coily": ["crepu", "crepus", "crepue", "frise", "frises", "frisee", "frisees", "afro", "coily"],
+      "wavy": ["ondule", "ondules", "ondulee", "ondulees", "wavy"],
+      "straight": ["raide", "raides", "lisse", "lisses", "straight"]
+    },
+    "bald": ["chauve", "bald", "crane rase", "shaved head"],
+    "colors": {
+      "blonde": ["blond", "blonde", "blonds", "blondes"],
+      "platinum blonde": ["platine", "platinum"],
+      "auburn red": ["roux", "rousse", "roux", "ginger", "redhead", "auburn"],
+      "chestnut brown": ["chatain", "chatains", "chestnut"],
+      "dark brown": ["brun", "brune", "bruns", "brunes", "brunette"],
+      "silver grey": ["gris", "grise", "poivre et sel", "grey", "gray", "silver"]
+    }
+  },
+
+  "facialHair": {
+    "stubble": ["barbe de trois jours", "barbe naissante", "stubble"],
+    "full beard": ["barbe", "barbu", "beard"],
+    "mustache": ["moustache", "mustache", "moustachu"],
+    "goatee": ["bouc", "goatee"]
+  },
+
+  "makeup": {
+    "nouns": ["maquillage", "maquillee", "maquille", "maquiller", "maquilles", "makeup", "make up"],
+    "styles": {
+      "subtle": ["discret", "discrete", "leger", "legere", "naturel", "naturelle", "subtle", "light", "natural", "nude"],
+      "glam": ["prononce", "glamour", "soiree", "intense", "glam", "bold", "smoky", "sophistique"]
+    },
+    "default": "subtle"
+  },
+
+  "face": {
+    "features": {
+      "nose": ["nez", "nose"],
+      "lips": ["levres", "levre", "bouche", "lips", "mouth"],
+      "eyes": ["yeux", "oeil", "regard", "eyes"],
+      "brows": ["sourcils", "sourcil", "eyebrows", "brows"],
+      "jaw": ["machoire", "menton", "jaw", "jawline", "chin"],
+      "cheekbones": ["pommettes", "cheekbones"],
+      "faceWidth": ["visage", "face", "joues", "cheeks"]
+    },
+    "increase": ["plus grand", "plus grands", "plus grande", "plus grandes", "plus gros", "plus grosse", "plus grosses", "plus large", "plus larges", "plus pulpeuse", "plus pulpeuses", "pulpeuses", "plus charnue", "plus charnues", "plus epais", "plus epaisse", "plus epaisses", "plus marque", "plus marquee", "plus carre", "plus carree", "plus saillantes", "saillantes", "plus hautes", "plus rond", "plus ronde", "bigger", "larger", "fuller", "wider", "thicker", "stronger", "sharper", "more defined"],
+    "decrease": ["plus petit", "plus petits", "plus petite", "plus petites", "plus fin", "plus fine", "plus fines", "plus fins", "plus etroit", "plus etroite", "affine", "affiner", "affinee", "plus mince", "smaller", "thinner", "narrower", "slimmer"],
+    "step": 0.5
+  },
+
+  "body": {
+    "phrases": {
+      "shoulders:+": ["epaules plus larges", "epaules larges", "larger shoulders", "broader shoulders", "wider shoulders", "broad shoulders"],
+      "shoulders:-": ["epaules plus etroites", "epaules etroites", "narrower shoulders", "narrow shoulders"],
+      "weight:-": ["plus mince", "plus svelte", "silhouette plus fine", "mince", "slimmer", "thinner", "slim"],
+      "weight:+": ["plus corpulent", "plus corpulente", "plus enrobe", "plus enrobee", "plus rond", "plus ronde", "corpulent", "heavier", "curvier", "plus de formes"],
+      "muscle:+": ["plus muscle", "plus musclee", "muscle", "musclee", "baraque", "more muscular", "muscular", "athletique", "athletic"],
+      "muscle:-": ["moins muscle", "moins musclee", "less muscular"]
+    },
+    "step": 0.5
+  },
+
+  "clothing": {
+    "slots": {
+      "top": ["tee shirt", "t shirt", "tshirt", "chemise", "pull", "pullover", "sweat", "sweatshirt", "hoodie", "haut", "debardeur", "polo", "chemisier", "top", "shirt", "sweater", "blouse", "tank top", "maillot", "col roule", "turtleneck"],
+      "outerwear": ["veste", "blouson", "manteau", "blazer", "doudoune", "perfecto", "trench", "jacket", "coat", "parka"],
+      "bottom": ["pantalon", "jean", "jeans", "short", "jupe", "jogging", "pants", "trousers", "skirt", "shorts"],
+      "outfit": ["costume", "uniforme", "robe", "combinaison", "smoking", "suit", "uniform", "dress", "outfit", "tuxedo", "kimono", "armure", "armor"],
+      "shoes": ["chaussures", "baskets", "bottes", "sandales", "escarpins", "talons", "mocassins", "shoes", "sneakers", "boots", "heels"],
+      "headwear": ["casquette", "chapeau", "bonnet", "beret", "couronne", "cap", "hat", "beanie", "crown"]
+    },
+    "allClothes": ["vetements", "vetement", "habits", "tenue", "clothes", "outfit", "fringues"],
+    "recolor": ["couleur", "color", "colour", "teins", "teindre", "recolore"],
+    "translations": {
+      "tee shirt": "t-shirt", "t shirt": "t-shirt", "tshirt": "t-shirt", "chemise": "shirt", "pull": "sweater", "pullover": "sweater", "sweat": "sweatshirt", "haut": "top", "debardeur": "tank top", "chemisier": "blouse", "maillot": "jersey", "col roule": "turtleneck",
+      "veste": "jacket", "blouson": "bomber jacket", "manteau": "coat", "doudoune": "puffer jacket", "perfecto": "leather jacket", "trench": "trench coat",
+      "pantalon": "trousers", "jean": "jeans", "jupe": "skirt", "jogging": "sweatpants",
+      "costume": "suit", "uniforme": "uniform", "robe": "dress", "combinaison": "jumpsuit", "smoking": "tuxedo", "armure": "armor",
+      "chaussures": "shoes", "baskets": "sneakers", "bottes": "boots", "sandales": "sandals", "escarpins": "pumps", "talons": "high heels", "mocassins": "loafers",
+      "casquette": "baseball cap", "chapeau": "hat", "bonnet": "beanie", "beret": "beret", "couronne": "crown"
+    }
+  },
+
+  "accessories": {
+    "sunglasses": ["lunettes de soleil", "sunglasses"],
+    "glasses": ["lunettes", "glasses", "eyeglasses"],
+    "earrings": ["boucles d oreilles", "boucle d oreille", "earrings"],
+    "necklace": ["collier", "chaine", "necklace", "chain"],
+    "watch": ["montre", "watch"],
+    "bracelet": ["bracelet"],
+    "ring": ["bague", "ring"],
+    "scarf": ["echarpe", "foulard", "scarf"],
+    "tie": ["cravate", "noeud papillon", "tie", "bow tie"],
+    "headphones": ["casque audio", "ecouteurs", "headphones"]
+  },
+
+  "colors": {
+    "black":    {"words": ["noir", "noire", "noirs", "noires", "black"], "hex": "#1C1C1E"},
+    "white":    {"words": ["blanc", "blanche", "blancs", "blanches", "white"], "hex": "#F2F2F2"},
+    "red":      {"words": ["rouge", "rouges", "red"], "hex": "#C62828"},
+    "blue":     {"words": ["bleu", "bleue", "bleus", "bleues", "blue"], "hex": "#1E4FD8"},
+    "navy":     {"words": ["bleu marine", "marine", "navy"], "hex": "#1B2A4A"},
+    "sky blue": {"words": ["bleu ciel", "turquoise", "sky blue"], "hex": "#4FC3F7"},
+    "green":    {"words": ["vert", "verte", "verts", "vertes", "green"], "hex": "#2E7D32"},
+    "khaki":    {"words": ["kaki", "khaki"], "hex": "#6B6B3A"},
+    "yellow":   {"words": ["jaune", "jaunes", "yellow"], "hex": "#F9D423"},
+    "orange":   {"words": ["orange", "oranges"], "hex": "#EF6C00"},
+    "pink":     {"words": ["rose", "roses", "pink"], "hex": "#F06292"},
+    "purple":   {"words": ["violet", "violette", "violets", "violettes", "mauve", "purple"], "hex": "#7B1FA2"},
+    "burgundy": {"words": ["bordeaux", "burgundy"], "hex": "#6D1A2A"},
+    "grey":     {"words": ["gris", "grise", "grises", "grey", "gray"], "hex": "#8A8A8A"},
+    "brown":    {"words": ["marron", "marrons", "brun", "brune", "brown"], "hex": "#6D4C41"},
+    "beige":    {"words": ["beige", "beiges", "creme", "ecru", "cream"], "hex": "#D8C3A5"},
+    "gold":     {"words": ["dore", "doree", "or", "gold", "golden"], "hex": "#C9A227"},
+    "silver":   {"words": ["argent", "argente", "argentee", "silver"], "hex": "#B0B4BA"},
+    "blonde":   {"words": ["blond", "blonde"], "hex": "#E6C27A"},
+    "ginger":   {"words": ["roux", "rousse", "ginger"], "hex": "#B5532A"},
+    "chestnut": {"words": ["chatain", "chestnut"], "hex": "#7B5435"},
+    "platinum": {"words": ["platine", "platinum"], "hex": "#E8E4D8"}
+  },
+
+  "objects": {
+    "glass of cola":       {"words": ["verre de coca cola", "verre de coca", "coca cola", "coca", "glass of cola", "cola"], "emoji": "🥤"},
+    "smartphone":          {"words": ["telephone", "portable", "iphone", "smartphone", "phone", "mobile", "cellphone"], "emoji": "📱"},
+    "glass of water":      {"words": ["verre d eau", "glass of water"], "emoji": "🥛"},
+    "wine glass":          {"words": ["verre de vin", "verre a vin", "wine glass", "glass of wine"], "emoji": "🍷"},
+    "glass":               {"words": ["verre", "glass"], "emoji": "🥛"},
+    "champagne bottle":    {"words": ["bouteille de champagne", "champagne"], "emoji": "🍾"},
+    "bottle":              {"words": ["bouteille", "bottle"], "emoji": "🍾"},
+    "can of soda":         {"words": ["canette", "can of soda", "soda can"], "emoji": "🥫"},
+    "cup of coffee":       {"words": ["tasse de cafe", "tasse", "cafe", "mug", "coffee cup", "cup of coffee", "coffee"], "emoji": "☕"},
+    "cigarette":           {"words": ["cigarette", "clope"], "emoji": "🚬"},
+    "pen":                 {"words": ["stylo", "crayon", "pen", "pencil"], "emoji": "🖊️"},
+    "bouquet of flowers":  {"words": ["bouquet de fleurs", "bouquet", "fleurs", "flowers", "bouquet of flowers"], "emoji": "💐"},
+    "red rose":            {"words": ["une rose", "rose rouge", "red rose"], "emoji": "🌹"},
+    "book":                {"words": ["livre", "book"], "emoji": "📖"},
+    "apple":               {"words": ["pomme", "apple"], "emoji": "🍎"},
+    "banana":              {"words": ["banane", "banana"], "emoji": "🍌"},
+    "microphone":          {"words": ["micro", "microphone"], "emoji": "🎤"},
+    "umbrella":            {"words": ["parapluie", "umbrella"], "emoji": "☂️"},
+    "magic wand":          {"words": ["baguette magique", "magic wand"], "emoji": "🪄"},
+    "ice cream cone":      {"words": ["glace", "cornet de glace", "ice cream"], "emoji": "🍦"},
+    "football":            {"words": ["ballon", "ball", "football"], "emoji": "⚽"},
+    "key":                 {"words": ["cle", "cles", "key", "keys"], "emoji": "🔑"},
+    "camera":              {"words": ["appareil photo", "camera"], "emoji": "📷"},
+    "game controller":     {"words": ["manette", "controller"], "emoji": "🎮"},
+    "sword":               {"words": ["epee", "sabre", "sword"], "emoji": "🗡️"}
+  },
+
+  "handCues": ["main", "mains", "tiens", "tient", "tenu", "tenez", "hand", "hands", "holding", "hold", "objet", "object", "ce que je tiens"],
+  "replaceVerbs": ["remplace", "remplacer", "remplaces", "change", "changer", "transforme", "transformer", "echange", "replace", "swap", "turn", "change"],
+  "replaceSeparators": [" par ", " en ", " into ", " with ", " for "],
+  "addVerbs": ["ajoute", "ajouter", "rajoute", "mets", "mettre", "donne", "donne moi", "add", "put", "give"],
+  "recolorVerbs": ["rends", "rendre", "colore", "colorie", "peins", "make", "paint", "turn"],
+  "determiners": ["un", "une", "des", "du", "de", "la", "le", "les", "l", "d", "mon", "ma", "mes", "a", "an", "the", "my", "some"],
+  "fillers": ["moi", "me", "stp", "s il te plait", "please", "je veux", "je voudrais", "i want", "fais", "fait", "rends", "donne moi", "mets moi", "transforme moi", "fais moi", "ajoute", "ajoute moi", "en"]
+}

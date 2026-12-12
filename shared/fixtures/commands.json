@@ -1,0 +1,79 @@
+[
+  {
+    "input": "Transforme-moi en femme noire d’environ 30 ans, avec de longs cheveux bouclés, un maquillage discret et un pull blanc.",
+    "commands": [
+      {"op": "setSkinTone", "tone": 9},
+      {"op": "setGender", "value": "feminine"},
+      {"op": "setAge", "years": 30},
+      {"op": "setHairLength", "value": "long"},
+      {"op": "setHairTexture", "value": "curly"},
+      {"op": "setMakeup", "value": "subtle"},
+      {"op": "setClothing", "slot": "top", "item": "sweater", "color": "white", "mode": "replace"}
+    ]
+  },
+  {
+    "input": "Remplace le téléphone que je tiens par un verre de Coca-Cola.",
+    "commands": [
+      {"op": "setHandObject", "action": "replace", "source": "smartphone", "target": "glass of cola", "color": null}
+    ]
+  },
+  {"input": "Fais-moi une apparence féminine.", "commands": [{"op": "setGender", "value": "feminine"}]},
+  {"input": "Rends ma peau plus foncée.", "commands": [{"op": "shiftSkinTone", "steps": 2}]},
+  {"input": "Ajoute des cheveux longs et bouclés.", "commands": [
+    {"op": "setHairLength", "value": "long"},
+    {"op": "setHairTexture", "value": "curly"}
+  ]},
+  {"input": "Fais-moi paraître plus âgé.", "commands": [{"op": "shiftAge", "years": 15}]},
+  {"input": "Remplace mes vêtements par un costume noir.", "commands": [
+    {"op": "removeClothing", "slot": "all"},
+    {"op": "setClothing", "slot": "outfit", "item": "suit", "color": "black", "mode": "replace"}
+  ]},
+  {"input": "Remplace l'objet dans ma main par un bouquet de fleurs.", "commands": [
+    {"op": "setHandObject", "action": "replace", "source": null, "target": "bouquet of flowers", "color": null}
+  ]},
+  {"input": "Annule la dernière modification.", "commands": [{"op": "undo"}]},
+  {"input": "Reviens à mon apparence initiale.", "commands": [{"op": "reset"}]},
+  {"input": "Ajoute des lunettes de soleil et des boucles d'oreilles", "commands": [
+    {"op": "addAccessory", "kind": "sunglasses"},
+    {"op": "addAccessory", "kind": "earrings"}
+  ]},
+  {"input": "Enlève la barbe", "commands": [{"op": "setFacialHair", "value": "none"}]},
+  {"input": "Ajoute une barbe de trois jours", "commands": [{"op": "setFacialHair", "value": "stubble"}]},
+  {"input": "Change la couleur de mon tee-shirt en rouge", "commands": [
+    {"op": "setClothing", "slot": "top", "item": "t-shirt", "color": "red", "mode": "recolor"}
+  ]},
+  {"input": "Cheveux blonds platine", "commands": [{"op": "setHairColor", "value": "platinum blonde"}]},
+  {"input": "Des cheveux roux", "commands": [{"op": "setHairColor", "value": "auburn red"}]},
+  {"input": "Nez plus fin et lèvres plus pulpeuses", "commands": [
+    {"op": "adjustFace", "feature": "nose", "delta": -0.5},
+    {"op": "adjustFace", "feature": "lips", "delta": 0.5}
+  ]},
+  {"input": "Des épaules plus larges", "commands": [{"op": "adjustBody", "feature": "shoulders", "delta": 0.5}]},
+  {"input": "Supprime l'objet que je tiens", "commands": [
+    {"op": "setHandObject", "action": "remove", "source": null, "target": null, "color": null}
+  ]},
+  {"input": "Rends le téléphone rouge", "commands": [
+    {"op": "setHandObject", "action": "recolor", "source": "smartphone", "target": null, "color": "red"}
+  ]},
+  {"input": "Ajoute une pomme dans ma main", "commands": [
+    {"op": "setHandObject", "action": "add", "source": null, "target": "apple", "color": null}
+  ]},
+  {"input": "Make me a man with a beard and short hair", "commands": [
+    {"op": "setGender", "value": "masculine"},
+    {"op": "setFacialHair", "value": "full beard"},
+    {"op": "setHairLength", "value": "short"}
+  ]},
+  {"input": "Replace the phone in my hand with a bottle", "commands": [
+    {"op": "setHandObject", "action": "replace", "source": "smartphone", "target": "bottle", "color": null}
+  ]},
+  {"input": "Rajeunis-moi puis ajoute une veste en cuir marron", "commands": [
+    {"op": "shiftAge", "years": -10},
+    {"op": "setClothing", "slot": "outerwear", "item": "jacket", "color": "brown", "mode": "replace"}
+  ]},
+  {"input": "Enlève le maquillage", "commands": [{"op": "setMakeup", "value": "none"}]},
+  {"input": "Peau très claire", "commands": [{"op": "setSkinTone", "tone": 1}]},
+  {"input": "Un homme d'une cinquantaine d'années", "commands": [
+    {"op": "setGender", "value": "masculine"},
+    {"op": "setAge", "years": 55}
+  ]}
+]

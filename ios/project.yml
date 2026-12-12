@@ -1,0 +1,80 @@
+# XcodeGen spec. On a Mac:  brew install xcodegen && cd ios && xcodegen generate && open RealityShift.xcodeproj
+name: RealityShift
+options:
+  bundleIdPrefix: ai.realityshift
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    DEVELOPMENT_TEAM: ""            # set your Apple Team ID here or in Xcode > Signing & Capabilities
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"     # iPhone only
+    SUPPORTS_MACCATALYST: NO
+packages:
+  RSCore:
+    path: Packages/RSCore
+  MediaPipeTasksVision:
+    # Official MediaPipe SwiftPM distribution (see docs/TECH_AUDIT.md). If SPM resolution fails on
+    # your Xcode version, remove this package: the app still builds and falls back to Vision-only
+    # segmentation (no hair / clothes classes).
+    url: https://github.com/google-ai-edge/mediapipe
+    branch: master
+  DecartSDK:
+    url: https://github.com/decartai/decart-ios.git
+    from: "0.7.4"
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift
+    from: "2.0.0"
+targets:
+  RealityShift:
+    type: application
+    platform: iOS
+    sources:
+      - path: RealityShift
+    resources:
+      - path: RealityShift/Resources
+        optional: true
+    dependencies:
+      - package: RSCore
+      - package: MediaPipeTasksVision
+        product: MediaPipeTasksVision
+      - package: DecartSDK
+      - package: LiveKit
+    info:
+      path: RealityShift/Info.plist
+      properties:
+        CFBundleDisplayName: Reality Shift
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        NSCameraUsageDescription: "Reality Shift utilise la caméra pour afficher et transformer votre image en direct. Rien n'est enregistré sans votre action."
+        NSPhotoLibraryAddUsageDescription: "Reality Shift enregistre vos captures et vidéos dans Photos uniquement quand vous le demandez."
+        NSMicrophoneUsageDescription: "Le micro n'est utilisé que si vous activez le son dans les enregistrements."
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.realityshift.app
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
+        MTL_COMPILER_FLAGS: "-fcikernel"     # Core Image Metal kernels (RSKernels.ci.metal)
+        MTLLINKER_FLAGS: "-cikernel"
+        # Add RSAI_IOS27_SEGMENTATION to the line above when building with the iOS 27 SDK to enable
+        # Vision tap-to-segment (GenerateIterativeSegmentationRequest) for held objects.
+  RealityShiftTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [RealityShiftTests]
+    dependencies:
+      - target: RealityShift
+schemes:
+  RealityShift:
+    build:
+      targets:
+        RealityShift: all
+    test:
+      targets: [RealityShiftTests]

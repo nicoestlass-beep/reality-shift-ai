@@ -1,0 +1,76 @@
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from rsai_backend import app as app_module
+
+client = TestClient(app_module.app)
+H = {"X-RSAI-Access": "secret-code"}
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch):
+    monkeypatch.setenv("RSAI_ACCESS_CODE", "secret-code")
+    monkeypatch.setenv("DECART_API_KEY", "dct_test")
+    monkeypatch.setenv("RSAI_RATE_PER_MIN", "3")
+    app_module._hits.clear()
+
+
+def test_health():
+    assert client.get("/health").json()["ok"] is True
+
+
+def test_access_code_required():
+    assert client.post("/v1/plan", json={"text": "annule"}).status_code == 401
+    assert client.post("/v1/plan", json={"text": "annule"}, headers={"X-RSAI-Access": "bad"}).status_code == 401
+
+
+def test_plan_stateless():
+    r = client.post("/v1/plan", json={"text": "Fais-moi une apparence féminine"}, headers=H).json()
+    assert r["state"]["gender"] == "feminine"
+    r2 = client.post("/v1/plan", json={"text": "Rends ma peau plus foncée", "state": r["state"]}, headers=H).json()
+    assert r2["state"]["gender"] == "feminine" and r2["state"]["skin"]["shift"] == 2
+    assert "darker skin" in r2["prompt"]
+
+
+def test_token_minting(monkeypatch):
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, *a, **k): ...
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): ...
+        async def post(self, url, json, headers):
+            captured.update(url=url, json=json, headers=headers)
+            return httpx.Response(200, json={"apiKey": "ek_1", "token": "jwt", "expiresAt": "2026-12-12T13:00:00Z"})
+
+    monkeypatch.setattr(app_module.httpx, "AsyncClient", FakeClient)
+    r = client.post("/v1/realtime/token", json={"model": "lucy-latest"}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["token"] == "jwt"
+    assert captured["headers"]["X-API-KEY"] == "dct_test"
+    assert captured["json"]["allowedModels"] == ["lucy-latest"]
+    assert captured["json"]["expiresIn"] == 120
+    assert "dct_test" not in r.text            # permanent key never leaks to the client
+
+
+def test_token_model_allow_list():
+    assert client.post("/v1/realtime/token", json={"model": "evil"}, headers=H).status_code == 400
+
+
+def test_rate_limit(monkeypatch):
+    codes = [client.post("/v1/realtime/token", json={"model": "nope"}, headers=H).status_code for _ in range(4)]
+    assert codes[-1] == 429
+
+
+def test_upstream_error_not_echoed(monkeypatch):
+    class FakeClient:
+        def __init__(self, *a, **k): ...
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): ...
+        async def post(self, *a, **k):
+            return httpx.Response(401, text="account foo@bar invalid key dct_test")
+
+    monkeypatch.setattr(app_module.httpx, "AsyncClient", FakeClient)
+    r = client.post("/v1/realtime/token", json={"model": "lucy-latest"}, headers=H)
+    assert r.status_code == 502 and "foo@bar" not in r.text
