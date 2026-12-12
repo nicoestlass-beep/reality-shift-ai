@@ -115,7 +115,7 @@ def test_login_tolerates_phone_keyboard(monkeypatch):
     monkeypatch.setenv("RSAI_SECURE_COOKIE", "0")
     appmod._hits.clear() if hasattr(appmod, "_hits") else None
     c = TestClient(appmod.app)
-    r = c.post("/login", data={"code": " l’éte—""42 "}, follow_redirects=False)
+    r = c.post("/login", data={"code": " l\u2019e\u0301te\u0301\u2014" "42 "}, follow_redirects=False)
     assert r.status_code == 303
 
 
