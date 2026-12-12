@@ -3,9 +3,10 @@
 html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 15px/1.4 -apple-system, system-ui, sans-serif; }
 #stage { position: fixed; inset: 0; overflow: hidden; }
 video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#local { transform: scaleX(-1); }
+#local, #fx { transform: scaleX(-1); }
+#fx { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: center; }
-.pill { background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.pill { background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .pill.danger { background: rgba(220, 38, 38, .85); }
 .icon { margin-left: auto; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--glass); color: #fff; font-size: 18px; }
 .bottom { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }

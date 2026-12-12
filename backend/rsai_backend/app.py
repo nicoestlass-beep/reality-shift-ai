@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import mimetypes
 import os
 import time
 from collections import defaultdict, deque
@@ -34,10 +35,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .engine import (
-    RuleBasedParser, TransformationSession, apply_command, compose_prompt, initial_state, needs_generative,
+    RuleBasedParser, TransformationSession, apply_command, compose_prompt, initial_state, local_render_plan,
+    needs_generative,
 )
 
 DECART_TOKEN_URL = os.environ.get("DECART_BASE_URL", "https://api.decart.ai") + "/v1/client/tokens"
+mimetypes.add_type("application/wasm", ".wasm")
 WEB_DIR = Path(__file__).resolve().parent.parent.parent / "web"
 
 app = FastAPI(title="Reality Shift AI backend", version="0.1.0")
@@ -224,6 +227,7 @@ def plan(body: PlanRequest) -> dict[str, Any]:
         "state": state,
         "prompt": compose_prompt(state),
         "generativeEdits": needs_generative(state),
+        "local": local_render_plan(state, _parser.lex),
     }
 
 

@@ -9,3 +9,9 @@
 7. **Capture du flux Studio IA** : dépend d'une conversion de trame LiveKit non vérifiée ; enregistrement vidéo Studio non implémenté.
 8. **Analyseur à règles** : vocabulaire fini ; les qualificatifs non traduits (ex. « uniforme de pompier ») partent en français dans le prompt génératif. Apple Intelligence corrige cela sur les iPhone compatibles.
 9. **Teintes Monk mesurées en lumière linéaire** : l'estimation de la carnation actuelle (mode relatif) dépend de l'exposition ; à calibrer sur appareil.
+
+## Page web (effets locaux)
+- Jamais testée sur iPhone / Safari réel. Vérifiée seulement dans Chrome headless sans GPU avec une caméra factice (le pipeline tourne et recolore, mais le temps mesuré là, ~400–1000 ms/image en rendu logiciel, ne dit rien de l'iPhone).
+- Lecture du masque GPU → CPU à chaque image (`getAsUint8Array`) : coût de synchronisation possible sur Safari. Piste : garder le masque en texture WebGL.
+- Une seule classe « vêtements » : la couleur demandée pour le haut s'applique à tous les vêtements visibles.
+- Le teint s'applique aussi au visage et au corps ensemble (classes 2 et 3 fusionnées).

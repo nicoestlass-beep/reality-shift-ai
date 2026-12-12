@@ -5,6 +5,8 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY shared shared
 COPY web web
+COPY scripts/fetch_web_assets.py scripts/fetch_web_assets.py
+RUN python3 scripts/fetch_web_assets.py /srv/web
 COPY backend backend
 WORKDIR /srv/backend
 ENV PORT=8080

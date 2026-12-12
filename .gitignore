@@ -8,3 +8,5 @@ ios/RealityShift/Resources/Models/*.tflite
 ios/RealityShift/Resources/Models/*.task
 DerivedData/
 .DS_Store
+web/vendor/
+web/models/

@@ -11,6 +11,7 @@
 <body>
   <main id="stage">
     <video id="local" playsinline muted autoplay></video>
+    <canvas id="fx" hidden></canvas>
     <video id="remote" playsinline autoplay hidden></video>
 
     <header class="top">
@@ -21,7 +22,7 @@
     </header>
 
     <section class="bottom">
-      <div id="reply" class="bubble">Activez la caméra, puis décrivez une transformation. Le rendu se fait dans le Studio IA (cloud).</div>
+      <div id="reply" class="bubble">Activez la caméra, puis décrivez une transformation : cheveux, teint, couleur du haut et maquillage s'appliquent directement sur l'iPhone (rien n'est envoyé). Le reste demande le Studio IA (cloud).</div>
       <form id="chat" class="chat">
         <input id="msg" autocomplete="off" placeholder="Ex. : cheveux longs bouclés et pull blanc" aria-label="Instruction">
         <button type="submit" aria-label="Envoyer">↑</button>
@@ -38,7 +39,7 @@
 
   <dialog id="settings">
     <h2>Paramètres</h2>
-    <p class="note">Page privée : protégée par votre code d'accès (session de 30 jours sur cet appareil). La vidéo n'est envoyée au fournisseur (Decart) que pendant une session Studio IA, chiffrée. Aucune clé secrète n'est présente dans cette page.</p>
+    <p class="note">Page privée : protégée par votre code d'accès (session de 30 jours sur cet appareil). Les effets locaux sont calculés sur l'iPhone : la vidéo ne quitte pas l'appareil. Elle n'est envoyée au fournisseur (Decart), chiffrée, que pendant une session Studio IA. Aucune clé secrète n'est présente dans cette page.</p>
     <form method="post" action="/logout"><button type="submit">Se déconnecter</button></form>
     <form method="dialog"><button value="ok">Fermer</button></form>
   </dialog>

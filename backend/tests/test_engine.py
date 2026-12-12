@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 from rsai_backend.engine import (
-    RuleBasedParser, TransformationSession, compose_prompt, initial_state, needs_generative, normalize,
+    RuleBasedParser, TransformationSession, apply_command, compose_prompt, initial_state, needs_generative,
+    normalize,
 )
 
 FIXTURES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "fixtures" / "commands.json").read_text("utf-8"))
@@ -94,3 +95,26 @@ def test_swift_copies_in_sync():
     ]
     for a, b in pairs:
         assert a.read_bytes() == b.read_bytes(), f"{b} out of sync: run scripts/sync_shared.sh"
+
+
+def test_local_render_plan_matches_spec_example():
+    from rsai_backend.engine import local_render_plan
+    p = RuleBasedParser()
+    s = initial_state()
+    for c in p.parse("Transforme-moi en femme noire d’environ 30 ans, avec un maquillage discret et un pull blanc.").commands:
+        s = apply_command(s, c)
+    plan = local_render_plan(s)
+    assert plan["skin"] == {"mode": "absolute", "level": 9, "color": "#3A312A"}
+    assert plan["clothesColor"] == "#F2F2F2"
+    assert plan["makeup"]["lipColor"] == "#B5555F"
+    assert plan["hairColor"] is None
+    assert "gender" in plan["requiresGenerative"] and "age" in plan["requiresGenerative"]
+
+
+def test_local_render_plan_hair_and_relative_skin():
+    from rsai_backend.engine import local_render_plan
+    p = RuleBasedParser()
+    s = initial_state()
+    for c in p.parse("cheveux blonds").commands:
+        s = apply_command(s, c)
+    assert local_render_plan(s)["hairColor"] == "#D9B26A"

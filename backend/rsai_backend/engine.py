@@ -708,3 +708,55 @@ def _join(items: list[str]) -> str:
     if len(items) <= 1:
         return "".join(items)
     return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+# ---------------------------------------------------------------------------
+# Local (on-device) render plan: mirrors RSCore.LocalRenderPlan for the web client
+# ---------------------------------------------------------------------------
+
+MONK_SCALE = [
+    "#F6EDE4", "#F3E7DB", "#F7EAD0", "#EADABA", "#D7BD96",
+    "#A07E56", "#825C43", "#604134", "#3A312A", "#292420",
+]
+HAIR_HEX = {
+    "blonde": "#D9B26A", "platinum blonde": "#E8E2D0", "auburn red": "#A0442A",
+    "chestnut brown": "#6B4A2F", "dark brown": "#3B2A20", "silver grey": "#B9B9B9", "black": "#141414",
+}
+MAKEUP_PLAN = {
+    "subtle": {"lipColor": "#B5555F", "lipOpacity": 0.28, "blushOpacity": 0.12, "eyelinerOpacity": 0.15},
+    "glam": {"lipColor": "#9E1B32", "lipOpacity": 0.6, "blushOpacity": 0.22, "eyelinerOpacity": 0.55},
+}
+
+
+def _color_hex(name: str | None, lex: dict) -> str | None:
+    if not name:
+        return None
+    entry = lex["colors"].get(name)
+    return entry.get("hex") if entry else None
+
+
+def local_render_plan(state: dict, lex: dict | None = None) -> dict:
+    """What a device can draw itself (no cloud): hair / skin / clothes recolor and lip tint.
+
+    Same rules as RSCore.LocalRenderPlan.make(from:). Everything else is in `requiresGenerative`.
+    """
+    lex = lex or load_lexicon()
+    plan: dict[str, Any] = {"skin": None, "hairColor": None, "clothesColor": None, "makeup": None}
+    skin = state.get("skin")
+    if skin:
+        if skin.get("tone"):
+            level = int(_clamp(skin["tone"], 1, 10))
+            plan["skin"] = {"mode": "absolute", "level": level, "color": MONK_SCALE[level - 1]}
+        elif skin.get("shift"):
+            plan["skin"] = {"mode": "relative", "steps": skin["shift"]}
+    hair = state["hair"]
+    if hair.get("color") and not hair.get("bald"):
+        plan["hairColor"] = HAIR_HEX.get(hair["color"]) or _color_hex(hair["color"], lex)
+    clothing = state["clothing"]
+    garment = clothing.get("outfit") or clothing.get("top") or clothing.get("outerwear")
+    if garment:
+        plan["clothesColor"] = _color_hex(garment.get("color"), lex)
+    if state.get("makeup") in MAKEUP_PLAN:
+        plan["makeup"] = dict(MAKEUP_PLAN[state["makeup"]])
+    plan["requiresGenerative"] = needs_generative(state)
+    return plan

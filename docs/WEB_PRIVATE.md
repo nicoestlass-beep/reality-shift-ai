@@ -3,7 +3,7 @@
 La page web est **privée** : sans votre code d'accès, on ne voit qu'un écran de connexion (rien d'autre n'est servi, même les fichiers de l'app). Après connexion, votre iPhone garde une session de 30 jours (cookie sécurisé, HttpOnly, SameSite=Strict). Changer le code déconnecte tous les appareils. 5 essais de code par minute au maximum. Page non indexée par les moteurs de recherche.
 
 ## Ce qu'il vous faut
-1. Une clé Decart : créez un compte sur https://platform.decart.ai, puis une clé API (`dct_...`). Elle reste sur le serveur, jamais dans la page.
+1. (Optionnel) Une clé Decart pour le Studio IA : https://platform.decart.ai (inscriptions parfois fermées). Sans clé, la page fonctionne en effets locaux. La clé reste sur le serveur, jamais dans la page.
 2. Un compte Render (gratuit) : https://render.com, connecté à votre GitHub.
 3. Une phrase secrète longue pour `RSAI_ACCESS_CODE` (ex. 5 mots au hasard).
 
@@ -16,9 +16,10 @@ La page web est **privée** : sans votre code d'accès, on ne voit qu'un écran 
 ## Sur l'iPhone
 1. Ouvrez l'adresse dans **Safari**, entrez votre code.
 2. Partager → **Sur l'écran d'accueil** : l'icône s'ouvre comme une app.
-3. « Activer la caméra » → autorisez → décrivez une transformation → « Démarrer le Studio IA ».
+3. « Activer la caméra », autorisez, puis décrivez une transformation. Cheveux (couleur), teint, couleur du haut et maquillage des lèvres s'appliquent **sur l'iPhone** (effets locaux, rien n'est envoyé). Le premier chargement télécharge ~35 Mo (moteur + modèles), ensuite c'est en cache.
+4. Genre, âge, coupe, objets en main… demandent « Démarrer le Studio IA » (clé Decart nécessaire).
 
 ## À savoir
 - Offre gratuite Render : le serveur s'endort après 15 min d'inactivité, le premier chargement prend alors ~1 min.
 - Coût Decart ≈ 1,20 $/min de Studio IA ; chaque session est coupée au bout de 10 min (`RSAI_MAX_SESSION_S`).
-- Le mode « Direct » (transformations sur l'iPhone sans cloud) n'existe que dans l'app native.
+- Effets locaux web = sous-ensemble du mode Direct de l'app native (pas encore : objet tenu, traits du visage, lunettes, blush). Le temps de calcul par image s'affiche en haut (« Local · N ms ») : c'est une mesure sur votre appareil, pas une promesse. **Jamais testé sur un vrai iPhone à ce jour** ; testé seulement dans Chrome sans GPU (caméra factice).
