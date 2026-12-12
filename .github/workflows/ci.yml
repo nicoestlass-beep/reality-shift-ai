@@ -16,7 +16,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: cd ios/Packages/RSCore && swift test
   ios-build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, nomp: "0" }
+          - { runner: macos-26, nomp: "0" }
+          - { runner: macos-15, nomp: "1" }
+    runs-on: ${{ matrix.runner }}
+    env:
+      RSAI_NO_MEDIAPIPE: ${{ matrix.nomp }}
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
@@ -25,4 +34,4 @@ jobs:
         run: ./scripts/ci_ios.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ios-build-log, path: ios/build.log, if-no-files-found: ignore }
+        with: { name: 'ios-build-log-${{ matrix.runner }}-mp${{ matrix.nomp }}', path: ios/build.log, if-no-files-found: ignore }
